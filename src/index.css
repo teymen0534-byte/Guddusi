@@ -1,0 +1,227 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #root {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  button,
+  a,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS Safari automatic zoom on focused inputs */
+  @media (pointer: coarse) {
+    input:not([type='range']):not([type='checkbox']):not([type='radio']),
+    textarea,
+    select {
+      font-size: 16px;
+    }
+  }
+
+  .dark body {
+    letter-spacing: 0.006em;
+  }
+
+  ::selection {
+    background-color: rgba(55, 48, 163, 0.16);
+    color: inherit;
+  }
+
+  .dark ::selection {
+    background-color: rgba(129, 140, 248, 0.28);
+  }
+}
+
+.guddusi-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.28) transparent;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+.guddusi-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.guddusi-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.guddusi-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.26);
+  border-radius: 9999px;
+}
+
+.guddusi-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.44);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes msgEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-msg-enter {
+  animation: msgEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes splashFade {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.015);
+  }
+}
+
+.splash-exiting {
+  animation: splashFade 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes pinShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(8px);
+  }
+  60% {
+    transform: translateX(-5px);
+  }
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+.animate-pin-shake {
+  animation: pinShake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes gameFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(var(--base-rotate, 0deg));
+  }
+  50% {
+    transform: translate3d(6px, -14px, 0) rotate(calc(var(--base-rotate, 0deg) + 12deg));
+  }
+}
+
+.animate-game-float {
+  animation: gameFloat 8.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes gameBlobDrift1 {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(38px, 26px, 0) scale(1.08);
+  }
+}
+
+@keyframes gameBlobDrift2 {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1.05);
+  }
+  50% {
+    transform: translate3d(-34px, -22px, 0) scale(0.95);
+  }
+}
+
+@keyframes gameBlobDrift3 {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.96);
+  }
+  50% {
+    transform: translate3d(24px, -30px, 0) scale(1.07);
+  }
+}
+
+.animate-game-blob-1 {
+  animation: gameBlobDrift1 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-game-blob-2 {
+  animation: gameBlobDrift2 16s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-game-blob-3 {
+  animation: gameBlobDrift3 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-msg-enter,
+  .splash-exiting,
+  .animate-pin-shake,
+  .animate-game-float,
+  .animate-game-blob-1,
+  .animate-game-blob-2,
+  .animate-game-blob-3 {
+    animation: none !important;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
