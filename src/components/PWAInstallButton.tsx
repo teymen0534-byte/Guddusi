@@ -106,7 +106,7 @@ export function PWAInstallButton() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="platform-install-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-4 backdrop-blur-xs sm:items-center"
+          className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/50 p-4 backdrop-blur-xs sm:items-center"
           onClick={() => setShowGuide(false)}
         >
           <div

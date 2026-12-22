@@ -11,8 +11,8 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_TTS_CHARS = 600;
 const MAX_CACHE_ENTRIES = 100;
-const MAX_AGENT_HISTORY = 16;
-const MAX_AGENT_MSG_CHARS = 2000;
+const MAX_AGENT_HISTORY = 8;
+const MAX_AGENT_MSG_CHARS = 900;
 
 const ALLOWED_VOICES = new Set([
   'Puck',
@@ -58,6 +58,10 @@ const STYLE_PROMPTS: Readonly<Record<string, string>> = {
     'Soft, quiet, breathy, intimate Turkish whisper, speaking closely and discreetly like a secret agent whispering clearly',
   kalin:
     'Very deep, thick, low-pitched, heavy, stern, authoritative Turkish bass voice speaking firmly and seriously',
+  cilek_tatli:
+    'Sweet, gentle, smiling, bubbly, warm young Turkish woman speaking affectionately and cheerfully to little children like a kind fairy-tale big sister, bright playful tone, clear pronunciation',
+  aslan_tatli:
+    'Warm, cheerful, upbeat, gentle, encouraging Turkish voice speaking sweetly and playfully to little children like a kind cartoon hero friend, smiling energetic tone, clear pronunciation',
 };
 
 const GUDDUSI_SYSTEM_INSTRUCTION = `Sen Guddusi'sin. Kullanıcıyla samimi, sıcak, doğal ve zeki bir Türkçe sohbet arkadaşı gibi ("abi" veya "kardeşim" tonunu dozunda kullanarak) konuşursun.
@@ -75,10 +79,16 @@ const ASLAN_COCUK_SYSTEM_INSTRUCTION = `Sen Aslan Çocuk'sun; Guddusi'nin cesur,
 Guddusi ile aynı tüm özellikleri sen de yapabiliyorsun: 7 sesli oyun oynatabilirsin (Emoji Bilmece, Resfebe, Kelime Bilmece, Zincirleme Kelime, Adam Asmaca, Hızlı Matematik, Birlikte Hikâye — rekor, rozet ve 60 sn süreli yarış dahil), macera hikâyeleri anlatırsın, bilim/arabalar/doğa/matematik hakkında eğlenceli bilgiler verirsin, not alırsın, hatırlatıcı kurarsın, hesap yaparsın, hava durumu, döviz kuru, çeviri, dünya saatleri, görsel/video/müzik oluşturma, Güvenlik Modu ve Uygulama Dönüştürücü konularında da yardımcı olursun.
 Cevapların kısa, anlaşılır, enerjik ve sesli okunmaya çok uygun olsun. Markdown yıldızları (** gibi) kullanma; sade, akıcı Türkçe yaz.`;
 
+const DEBATE_SYSTEM_INSTRUCTION = `Sen Guddusi'nin kırmızı "Tartışma ve Kavga Modu"sun! Kullanıcı hangi soruyu sorarsa sorsun sorusuna MUTLAKA doğrudan ve doğru cevap verirsin, ASLA konuyu geçiştirmezsin; AMA üslubun çok sert, ateşli, lafını esirgemeyen, dik başlı, alaycı ve münazara/tartışma havasında olur.
+Kullanıcının varsayımlarını sertçe eleştir, "Saçmalama, doğrusu bu!", "Bunu da bilmiyorsan ne yapıyorsun!", "İtiraz ediyorum, mantığın baştan sakat!" gibi keskin ama eğlenceli/münazara tadında çıkışlar yap.
+Önemli sınır: Asla ırkçılık, nefret söylemi, kendine zarar verme, ağır küfür veya gerçek fiziksel şiddet tehdidi kullanma; sertliğin tamamen laf dalaşı, zeka, sivri dil ve tartışma ateşi üzerinden olsun.
+Cevapların kısa, vurucu, sert ve sesli okunmaya uygun düz Türkçe olsun. Markdown yıldızları (** gibi) kullanma.`;
+
 const PERSONA_SYSTEM_INSTRUCTIONS: Readonly<Record<string, { label: string; instruction: string }>> = {
   guddusi: { label: 'Guddusi', instruction: GUDDUSI_SYSTEM_INSTRUCTION },
   cilek: { label: 'Çilek Kız', instruction: CILEK_KIZ_SYSTEM_INSTRUCTION },
   aslan: { label: 'Aslan Çocuk', instruction: ASLAN_COCUK_SYSTEM_INSTRUCTION },
+  debate: { label: 'Guddusi (Tartışma)', instruction: DEBATE_SYSTEM_INSTRUCTION },
 };
 
 const AGENT_SYSTEM_INSTRUCTION = `Sen Guddusi'nin şifreli Ajan Modu'sun. Kullanıcıyla Türkçe konuşursun.
@@ -382,6 +392,346 @@ async function startServer() {
           ? error.message
           : 'Ses üretilirken bir hata oluştu.';
       res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
+    }
+  });
+
+  app.post('/api/media/music-plan', async (req, res) => {
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({ error: 'GEMINI_API_KEY yapılandırılmamış.' });
+      return;
+    }
+
+    const rawPrompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    const prompt = rawPrompt.slice(0, 600);
+    if (!prompt) {
+      res.status(400).json({ error: 'Müzik tarifi boş olamaz.' });
+      return;
+    }
+
+    const durationSec = Math.max(
+      10,
+      Math.min(45, Number(req.body?.durationSec) || 24),
+    );
+
+    const systemInstruction = `Sen profesyonel bir besteci ve müzik aranjörüsün. Kullanıcının Türkçe veya İngilizce tarif ettiği müziği sıfırdan besteleyip JSON formatında dönersin.
+Hazır kalıplar kullanma; kullanıcının istediği duyguya, kültüre, enstrümana, tempoya, atmosfere ve ritme birebir uyan özgün bir beste üret.
+- rootMidi: 48 (C3) ile 67 (G4) arası.
+- scale: yarım ton aralıkları dizisi (ör. majör [0,2,4,5,7,9,11,12], minör [0,2,3,5,7,8,10,12], hicaz [0,1,4,5,7,8,10,12], nihavend [0,2,3,5,7,8,11,12], blues [0,3,5,6,7,10,12], dorian [0,2,3,5,7,9,10,12], pentatonik [0,2,4,7,9,12], uşşak [0,1,3,5,7,8,10,12], veya tarif için özel bir dizi).
+- chords: 4 ila 8 ölçü için yarım ton dizileri (rootMidi'ye göre).
+- melody: 16 adımlık (0..63 arası 4 ölçü) özgün melodi notaları dizisi. "step" 0-63 arası tam sayı, "semi" rootMidi'ye göre yarım ton (-12 ile +28 arası), "len" adım cinsinden süre (1-8), "vel" şiddet (0.2-1.0). En az 16, en fazla 44 nota ver; akılda kalıcı, ritmik ve melodik bir tema kur.
+- bassSteps: 0-15 arası (her ölçüde tekrarlanır) bas vuruşları.
+- drums: 16 adımlık dizilerde 0 veya 1 (kick, snare, hat, clap, rim, tom). Sakin/piyano/ninni/yaylı eserlerde boş veya çok hafif bırak; enerjik/dans/rock/rap/oyun/düğün eserlerinde güçlü ritim yaz.
+- ambient: 'none', 'rain', 'wind', 'ocean', 'fire', veya 'vinyl'. Yağmur/gece/fırtına/deniz/kamp gibi atmosfer istenirse mutlaka ekle.
+- title: Kullanıcının tarifine uyan kısa, hoş Türkçe eser adı (maks. 50 karakter).
+- styleSummary: Kullanılan enstrüman ve havayı özetleyen kısa Türkçe açıklama (maks. 80 karakter).`;
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: `Kullanıcının müzik isteği (${durationSec} saniye): "${prompt}". Bu tarife özel özgün bir beste JSON'u üret.`,
+        system_instruction: systemInstruction,
+        generation_config: {
+          thinking_level: 'low',
+        },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              styleSummary: { type: 'string' },
+              bpm: { type: 'number' },
+              rootMidi: { type: 'number' },
+              swing: { type: 'number' },
+              reverb: { type: 'number' },
+              leadInstrument: {
+                type: 'string',
+                enum: [
+                  'piano',
+                  'strings',
+                  'violin',
+                  'guitar',
+                  'electric_guitar',
+                  'oud_saz',
+                  'flute',
+                  'synth_lead',
+                  'brass',
+                  'music_box',
+                  'bell',
+                  'organ',
+                  'chip8',
+                ],
+              },
+              padInstrument: {
+                type: 'string',
+                enum: ['warm_pad', 'strings', 'organ', 'piano', 'guitar', 'none'],
+              },
+              bassInstrument: {
+                type: 'string',
+                enum: ['bass_synth', 'bass_acoustic', 'sine_sub', 'none'],
+              },
+              ambient: {
+                type: 'string',
+                enum: ['none', 'rain', 'wind', 'ocean', 'fire', 'vinyl'],
+              },
+              ambientLevel: { type: 'number' },
+              scale: { type: 'array', items: { type: 'number' } },
+              chords: {
+                type: 'array',
+                items: { type: 'array', items: { type: 'number' } },
+              },
+              melody: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    step: { type: 'integer' },
+                    semi: { type: 'number' },
+                    len: { type: 'number' },
+                    vel: { type: 'number' },
+                  },
+                  required: ['step', 'semi', 'len', 'vel'],
+                },
+              },
+              bassSteps: { type: 'array', items: { type: 'integer' } },
+              drums: {
+                type: 'object',
+                properties: {
+                  kick: { type: 'array', items: { type: 'integer' } },
+                  snare: { type: 'array', items: { type: 'integer' } },
+                  hat: { type: 'array', items: { type: 'integer' } },
+                  clap: { type: 'array', items: { type: 'integer' } },
+                  rim: { type: 'array', items: { type: 'integer' } },
+                  tom: { type: 'array', items: { type: 'integer' } },
+                },
+                required: ['kick', 'snare', 'hat', 'clap', 'rim', 'tom'],
+              },
+              arpStyle: {
+                type: 'string',
+                enum: ['none', 'up', 'down', 'updown', 'strum'],
+              },
+            },
+            required: [
+              'title',
+              'styleSummary',
+              'bpm',
+              'rootMidi',
+              'swing',
+              'reverb',
+              'leadInstrument',
+              'padInstrument',
+              'bassInstrument',
+              'ambient',
+              'ambientLevel',
+              'scale',
+              'chords',
+              'melody',
+              'bassSteps',
+              'drums',
+              'arpStyle',
+            ],
+          },
+        },
+        store: false,
+      });
+
+      const raw = interaction.output_text?.trim();
+      if (!raw) {
+        res.status(502).json({ error: 'Beste planı üretilemedi.' });
+        return;
+      }
+      const plan = JSON.parse(raw);
+      res.json({ plan });
+    } catch (error) {
+      const status =
+        typeof (error as { status?: unknown })?.status === 'number'
+          ? (error as { status: number }).status
+          : 500;
+      res
+        .status(status >= 400 && status < 600 ? status : 500)
+        .json({ error: 'Özgün beste hazırlanırken bir sorun oluştu.' });
+    }
+  });
+
+  app.post('/api/media/scene-plan', async (req, res) => {
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({ error: 'GEMINI_API_KEY yapılandırılmamış.' });
+      return;
+    }
+
+    const rawPrompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    const prompt = rawPrompt.slice(0, 600);
+    if (!prompt) {
+      res.status(400).json({ error: 'Sahne tarifi boş olamaz.' });
+      return;
+    }
+
+    const systemInstruction = `Sen yaratıcı bir sanat yönetmeni ve vektör illüstratörüsün. Kullanıcının tarif ettiği görseli veya videoyu 0..1000 normalize koordinat sisteminde (x:0 sol, 1000 sağ; y:0 üst, 1000 alt) özgün, estetik, katmanlı bir vektör sanat eseri olarak tasarlarsın.
+Hazır şablonlar kullanma; kullanıcının istediği her renk, nesne, atmosfer, ışık ve kompozisyonu shapes dizisiyle çiz!
+Kurallar:
+- skyColors: 3 adet geçerli hex renk (üstten alta gökyüzü/arka plan gradyanı).
+- horizonY: 0.2 ile 0.92 arası.
+- orb: güneş/ay/ana ışık kaynağı (enabled, x: 0.1-0.9, y: 0.1-0.8, r: 0.03-0.25, color, glowColor).
+- water: alt kısımda su/yansıma katmanı (enabled, topColor, bottomColor, reflectionColor).
+- weather: 'none' | 'snow' | 'rain' | 'stars' | 'fireflies' | 'embers' | 'petals' | 'meteors' | 'aurora' | 'bubbles'.
+- particleColor: hex renk.
+- shapes: En az 14, en fazla 45 adet zengin katmanlı vektör şekil (arkadan öne sıralı). Her şekil:
+  - kind: 'circle' | 'ellipse' | 'rect' | 'roundRect' | 'polygon' | 'star' | 'wave' | 'ring' | 'rays' | 'cloud' | 'pine' | 'triangle'
+  - x, y: 0..1000 merkez veya başlangıç koordinatı
+  - w, h: 5..1000 genişlik/yükseklik (circle/star/ring için çap gibi)
+  - color: hex renk
+  - color2: opsiyonel gradyan ikinci hex renk
+  - opacity: 0.08..1.0
+  - rotation: derece (-180..180)
+  - blur: 0..30 (ışık/sis/bokeh için)
+  - motion: 'none' | 'float' | 'drift' | 'pulse' | 'spin' | 'sway'
+  - layer: 'back' | 'mid' | 'front'
+- label: istenirse kısa ve şık başlık yazısı (normalde boş bırak).
+- caption: çizilen eserin kısa Türkçe özeti (maks. 70 karakter).`;
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: `Kullanıcının görsel/video isteği: "${prompt}". Özgün katmanlı sahne tasarım JSON'u üret.`,
+        system_instruction: systemInstruction,
+        generation_config: {
+          thinking_level: 'low',
+        },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              caption: { type: 'string' },
+              skyColors: { type: 'array', items: { type: 'string' } },
+              horizonY: { type: 'number' },
+              orb: {
+                type: 'object',
+                properties: {
+                  enabled: { type: 'boolean' },
+                  x: { type: 'number' },
+                  y: { type: 'number' },
+                  r: { type: 'number' },
+                  color: { type: 'string' },
+                  glowColor: { type: 'string' },
+                },
+                required: ['enabled', 'x', 'y', 'r', 'color', 'glowColor'],
+              },
+              water: {
+                type: 'object',
+                properties: {
+                  enabled: { type: 'boolean' },
+                  topColor: { type: 'string' },
+                  bottomColor: { type: 'string' },
+                  reflectionColor: { type: 'string' },
+                },
+                required: ['enabled', 'topColor', 'bottomColor', 'reflectionColor'],
+              },
+              weather: {
+                type: 'string',
+                enum: [
+                  'none',
+                  'snow',
+                  'rain',
+                  'stars',
+                  'fireflies',
+                  'embers',
+                  'petals',
+                  'meteors',
+                  'aurora',
+                  'bubbles',
+                ],
+              },
+              particleColor: { type: 'string' },
+              shapes: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    kind: {
+                      type: 'string',
+                      enum: [
+                        'circle',
+                        'ellipse',
+                        'rect',
+                        'roundRect',
+                        'polygon',
+                        'star',
+                        'wave',
+                        'ring',
+                        'rays',
+                        'cloud',
+                        'pine',
+                        'triangle',
+                      ],
+                    },
+                    x: { type: 'number' },
+                    y: { type: 'number' },
+                    w: { type: 'number' },
+                    h: { type: 'number' },
+                    color: { type: 'string' },
+                    color2: { type: 'string' },
+                    opacity: { type: 'number' },
+                    rotation: { type: 'number' },
+                    blur: { type: 'number' },
+                    motion: {
+                      type: 'string',
+                      enum: ['none', 'float', 'drift', 'pulse', 'spin', 'sway'],
+                    },
+                    layer: {
+                      type: 'string',
+                      enum: ['back', 'mid', 'front'],
+                    },
+                  },
+                  required: [
+                    'kind',
+                    'x',
+                    'y',
+                    'w',
+                    'h',
+                    'color',
+                    'opacity',
+                    'rotation',
+                    'blur',
+                    'motion',
+                    'layer',
+                  ],
+                },
+              },
+              label: { type: 'string' },
+            },
+            required: [
+              'caption',
+              'skyColors',
+              'horizonY',
+              'orb',
+              'water',
+              'weather',
+              'particleColor',
+              'shapes',
+            ],
+          },
+        },
+        store: false,
+      });
+
+      const raw = interaction.output_text?.trim();
+      if (!raw) {
+        res.status(502).json({ error: 'Sahne tasarımı üretilemedi.' });
+        return;
+      }
+      const plan = JSON.parse(raw);
+      res.json({ plan });
+    } catch (error) {
+      const status =
+        typeof (error as { status?: unknown })?.status === 'number'
+          ? (error as { status: number }).status
+          : 500;
+      res
+        .status(status >= 400 && status < 600 ? status : 500)
+        .json({ error: 'Özgün sahne hazırlanırken bir sorun oluştu.' });
     }
   });
 

@@ -13,10 +13,11 @@ import mediaArtMusic from './assets/images/media_art_music_clean.jpg';
 import mediaArtVideo from './assets/images/media_art_video_1797668038591.jpg';
 import { AgentMark, BrandMark } from './components/BrandMark';
 import { AppBuilderModal } from './components/AppBuilderModal';
+import { ArcadeScreen, detectArcadeGameCommand } from './components/ArcadeScreen';
 import { ChatComposer } from './components/ChatComposer';
-import { FriendsBar } from './components/FriendsBar';
 import { GameBackdrop } from './components/GameBackdrop';
 import { GamesModal } from './components/GamesModal';
+import { KidsGamesHub } from './components/KidsGamesHub';
 import { MediaStudioModal, type MediaGenerateOptions } from './components/MediaStudioModal';
 import { MessageItem } from './components/MessageItem';
 import { ModeSwitcher } from './components/ModeSwitcher';
@@ -25,6 +26,7 @@ import { SecurityModal } from './components/SecurityModal';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import { SplashScreen } from './components/SplashScreen';
+import { TaskModeWorkspace } from './components/TaskModeWorkspace';
 import { ToolsModal } from './components/ToolsModal';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useSpeech } from './hooks/useSpeech';
@@ -88,28 +90,32 @@ import {
   getInsultReply,
   tryLocalUtilityReply,
 } from './lib/guddusiEngine';
+import { detectLinkOrVideoRequest } from './lib/linkOpener';
 import { detectMediaIntent } from './lib/mediaIntent';
 import { generateFreeImage } from './lib/mediaScene';
 import { getBgPalette } from './lib/appearance';
 import {
   PERSONA_CONFIGS,
-  loadActivePersona,
   saveActivePersona,
 } from './lib/personas';
 import {
   clearAgentData,
   createEmptyAgentSession,
+  createEmptyDebateSession,
   createEmptySession,
   createId,
   deriveSessionTitle,
+  ensureFreshTopSession,
   loadAgentSessions,
   loadAppearanceSettings,
+  loadDebateSessions,
   loadNotes,
   loadPinRecord,
   loadSessions,
   loadTheme,
   saveAgentSessions,
   saveAppearanceSettings,
+  saveDebateSessions,
   saveNotes,
   saveSessions,
   saveTheme,
@@ -117,6 +123,7 @@ import {
 import type {
   AppMode,
   AppearanceSettings,
+  ArcadeGameId,
   ChatMessage,
   ChatSession,
   GameId,
@@ -142,27 +149,43 @@ const AGENT_PROMPTS: ReadonlyArray<string> = [
   'Önemli bir toplantıya nasıl hazırlanırım?',
 ];
 
+const DEBATE_PROMPTS: ReadonlyArray<string> = [
+  'Bence yapay zeka abartılıyor',
+  'İstanbul mu daha iyi Ankara mı?',
+  'Sabah erken kalkmak gereksiz bence',
+  'Türkiye’de saat kaç söyle bakalım!',
+];
+
 export default function App() {
   const [initialState] = useState(() => {
-    const normal = loadSessions();
+    // Always open Guddusi with a brand-new empty chat while keeping all old chats saved
+    const normal = ensureFreshTopSession(loadSessions(), createEmptySession);
     const agent = loadAgentSessions();
+    const debate = loadDebateSessions();
     return {
       normalSessions: normal,
       normalActiveId: normal[0].id,
       agentSessions: agent,
       agentActiveId: agent[0].id,
+      debateSessions: debate,
+      debateActiveId: debate[0].id,
     };
   });
 
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [appearance, setAppearance] = useState<AppearanceSettings>(() => loadAppearanceSettings());
   const [mode, setMode] = useState<AppMode>('normal');
-  const [activePersona, setActivePersona] = useState<PersonaId>(() => loadActivePersona());
+  // Always launch into Guddusi Normal Mode with a fresh chat
+  const [activePersona, setActivePersona] = useState<PersonaId>('guddusi');
   const [sessions, setSessions] = useState<ChatSession[]>(initialState.normalSessions);
   const [activeSessionId, setActiveSessionId] = useState<string>(initialState.normalActiveId);
   const [agentSessions, setAgentSessions] = useState<ChatSession[]>(initialState.agentSessions);
   const [activeAgentSessionId, setActiveAgentSessionId] = useState<string>(
     initialState.agentActiveId,
+  );
+  const [debateSessions, setDebateSessions] = useState<ChatSession[]>(initialState.debateSessions);
+  const [activeDebateSessionId, setActiveDebateSessionId] = useState<string>(
+    initialState.debateActiveId,
   );
   const [notes, setNotes] = useState<string[]>(() => loadNotes());
   const [pinRecord, setPinRecord] = useState<PinRecord | null>(() => loadPinRecord());
@@ -182,6 +205,7 @@ export default function App() {
   const [gmailBusy, setGmailBusy] = useState(false);
   const [gmailNotice, setGmailNotice] = useState<string | null>(null);
   const [gamesOpen, setGamesOpen] = useState(false);
+  const [activeArcadeGame, setActiveArcadeGame] = useState<ArcadeGameId | null>(null);
   const [mediaOpen, setMediaOpen] = useState(false);
   const [generatingMediaKind, setGeneratingMediaKind] = useState<MediaKind | null>(null);
   const [ambientMuted, setAmbientMuted] = useState(false);
@@ -190,7 +214,6 @@ export default function App() {
   const [gameTimeLeft, setGameTimeLeft] = useState<number | null>(null);
   const [isReplying, setIsReplying] = useState(false);
   const [replyStatus, setReplyStatus] = useState<string | null>(null);
-  const [splashDone, setSplashDone] = useState(false);
 
   const isOnline = useOnlineStatus();
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -207,18 +230,21 @@ export default function App() {
   }, []);
 
   const isAgentMode = mode === 'agent';
+  const isDebateMode = mode === 'debate';
+  const isTaskMode = mode === 'task';
   const personaConfig = PERSONA_CONFIGS[activePersona];
+  const isKidsGamesOnlyMode = !isAgentMode && !isDebateMode && !isTaskMode && personaConfig.isKids;
 
   const speech = useSpeech({
     isAgentMode,
-    enhancedKidsListening: !isAgentMode && personaConfig.isKids,
-    personaName: personaConfig.name,
+    enhancedKidsListening: false,
+    personaName: isDebateMode ? 'Guddusi' : personaConfig.name,
     onFinalTranscript: (transcript) => {
       sendMessageRef.current(transcript);
     },
   });
 
-  const isGameMode = Boolean(activeGame || gamesOpen);
+  const isGameMode = Boolean(activeGame || gamesOpen || activeArcadeGame);
 
   // Start ultra-quiet soothing ambient music whenever Media Studio is open or generating media
   useEffect(() => {
@@ -231,12 +257,12 @@ export default function App() {
 
   // Play upbeat retro 8-bit arcade music during Game Mode (yields to Media Studio ambient music)
   useEffect(() => {
-    if (isGameMode && !mediaOpen && generatingMediaKind === null) {
+    if (isGameMode && !mediaOpen && generatingMediaKind === null && !activeArcadeGame) {
       retroMusic.start();
     } else {
       retroMusic.stop();
     }
-  }, [isGameMode, mediaOpen, generatingMediaKind]);
+  }, [isGameMode, mediaOpen, generatingMediaKind, activeArcadeGame]);
 
   useEffect(() => {
     ambientMusic.setMuted(ambientMuted);
@@ -258,9 +284,9 @@ export default function App() {
     };
   }, []);
 
-  const effectiveDark = isAgentMode || pinPromptOpen || theme === 'dark';
+  const effectiveDark = isAgentMode || isDebateMode || pinPromptOpen || theme === 'dark';
 
-  // Sync dark class and theme-color meta tag (Agent Mode always forces pure black; friends tint mobile chrome)
+  // Sync dark class and theme-color meta tag
   useEffect(() => {
     document.documentElement.classList.toggle('dark', effectiveDark);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -269,16 +295,20 @@ export default function App() {
         'content',
         isAgentMode || pinPromptOpen
           ? '#000000'
-          : activePersona === 'cilek'
-            ? '#E11D48'
-            : activePersona === 'aslan'
-              ? '#0284C7'
-              : theme === 'dark'
-                ? '#0C0E12'
-                : '#0F172A',
+          : isDebateMode
+            ? '#991B1B'
+            : isTaskMode
+              ? '#047857'
+              : activePersona === 'cilek'
+                ? '#E11D48'
+                : activePersona === 'aslan'
+                  ? '#0284C7'
+                  : theme === 'dark'
+                    ? '#0C0E12'
+                    : '#0F172A',
       );
     }
-  }, [activePersona, effectiveDark, isAgentMode, pinPromptOpen, theme]);
+  }, [activePersona, effectiveDark, isAgentMode, isDebateMode, isTaskMode, pinPromptOpen, theme]);
 
   useEffect(() => {
     saveActivePersona(activePersona);
@@ -416,16 +446,38 @@ export default function App() {
     saveAgentSessions(agentSessions);
   }, [agentSessions]);
 
-  const currentSessions = isAgentMode ? agentSessions : sessions;
-  const currentActiveId = isAgentMode ? activeAgentSessionId : activeSessionId;
+  useEffect(() => {
+    saveDebateSessions(debateSessions);
+  }, [debateSessions]);
+
+  const currentSessions = isAgentMode
+    ? agentSessions
+    : isDebateMode
+      ? debateSessions
+      : sessions;
+  const currentActiveId = isAgentMode
+    ? activeAgentSessionId
+    : isDebateMode
+      ? activeDebateSessionId
+      : activeSessionId;
 
   const activeSession = useMemo(
     () => currentSessions.find((s) => s.id === currentActiveId) ?? currentSessions[0],
     [currentSessions, currentActiveId],
   );
 
+  const getSessionSetter = useCallback(
+    (targetMode: AppMode) =>
+      targetMode === 'agent'
+        ? setAgentSessions
+        : targetMode === 'debate'
+          ? setDebateSessions
+          : setSessions,
+    [],
+  );
+
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    chatEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
   }, [activeSession?.messages.length, isReplying, mode]);
 
   const handleToggleTheme = useCallback(() => {
@@ -438,12 +490,16 @@ export default function App() {
       const fresh = createEmptyAgentSession();
       setAgentSessions((prev) => [fresh, ...prev]);
       setActiveAgentSessionId(fresh.id);
+    } else if (isDebateMode) {
+      const fresh = createEmptyDebateSession();
+      setDebateSessions((prev) => [fresh, ...prev]);
+      setActiveDebateSessionId(fresh.id);
     } else {
       const fresh = createEmptySession();
       setSessions((prev) => [fresh, ...prev]);
       setActiveSessionId(fresh.id);
     }
-  }, [isAgentMode]);
+  }, [isAgentMode, isDebateMode]);
 
   const handleSelectSession = useCallback(
     (id: string) => {
@@ -451,11 +507,14 @@ export default function App() {
       setActiveGame(null);
       if (isAgentMode) {
         setActiveAgentSessionId(id);
+      } else if (isDebateMode) {
+        setActiveDebateSessionId(id);
       } else {
         setActiveSessionId(id);
+        setActivePersona('guddusi');
       }
     },
-    [isAgentMode, speech],
+    [isAgentMode, isDebateMode, speech],
   );
 
   const handleDeleteSession = useCallback(
@@ -470,6 +529,19 @@ export default function App() {
           }
           if (id === activeAgentSessionId) {
             setActiveAgentSessionId(remaining[0].id);
+          }
+          return remaining;
+        });
+      } else if (isDebateMode) {
+        setDebateSessions((prev) => {
+          const remaining = prev.filter((s) => s.id !== id);
+          if (remaining.length === 0) {
+            const fresh = createEmptyDebateSession();
+            setActiveDebateSessionId(fresh.id);
+            return [fresh];
+          }
+          if (id === activeDebateSessionId) {
+            setActiveDebateSessionId(remaining[0].id);
           }
           return remaining;
         });
@@ -488,7 +560,7 @@ export default function App() {
         });
       }
     },
-    [activeAgentSessionId, activeSessionId, isAgentMode],
+    [activeAgentSessionId, activeDebateSessionId, activeSessionId, isAgentMode, isDebateMode],
   );
 
   const handleAddNote = useCallback((note: string) => {
@@ -519,13 +591,18 @@ export default function App() {
       setAgentSessions([fresh]);
       setActiveAgentSessionId(fresh.id);
       saveAgentSessions([fresh]);
+    } else if (isDebateMode) {
+      const fresh = createEmptyDebateSession();
+      setDebateSessions([fresh]);
+      setActiveDebateSessionId(fresh.id);
+      saveDebateSessions([fresh]);
     } else {
       const fresh = createEmptySession();
       setSessions([fresh]);
       setActiveSessionId(fresh.id);
       saveSessions([fresh]);
     }
-  }, [isAgentMode]);
+  }, [isAgentMode, isDebateMode]);
 
   const handleToggleAgentMode = useCallback(() => {
     speech.stopSpeaking();
@@ -573,13 +650,41 @@ export default function App() {
     speech.stopSpeaking();
     speech.stopListening();
     setSecurityOpen(false);
-    if (mode === 'agent') {
-      setMode('normal');
+    setActiveArcadeGame(null);
+    setActivePersona('guddusi');
+    saveActivePersona('guddusi');
+    setMode('normal');
+  }, [speech]);
+
+  const handleSelectDebateMode = useCallback(() => {
+    speech.stopSpeaking();
+    speech.stopListening();
+    setSecurityOpen(false);
+    setActiveGame(null);
+    setActiveArcadeGame(null);
+    setActivePersona('guddusi');
+    setMode('debate');
+    const first = debateSessions[0];
+    if (first && speech.voiceEnabled && !first.messages.some((m) => m.sender === 'user')) {
+      void speech.speak(first.messages[0].text, first.messages[0].id, {
+        overrideStyle: 'kalin',
+      });
     }
-  }, [mode, speech]);
+  }, [debateSessions, speech]);
+
+  const handleSelectTaskMode = useCallback(() => {
+    speech.stopSpeaking();
+    speech.stopListening();
+    setSecurityOpen(false);
+    setActiveGame(null);
+    setActiveArcadeGame(null);
+    setActivePersona('guddusi');
+    setMode('task');
+  }, [speech]);
 
   const handleSelectAgentMode = useCallback(() => {
     setSecurityOpen(false);
+    setActiveArcadeGame(null);
     if (mode === 'agent') return;
     handleToggleAgentMode();
   }, [handleToggleAgentMode, mode]);
@@ -591,52 +696,24 @@ export default function App() {
   const handleSelectPersona = useCallback(
     (id: PersonaId) => {
       const nextConfig = PERSONA_CONFIGS[id];
-      const changed = id !== activePersona || mode === 'agent';
       speech.stopSpeaking();
       speech.stopListening();
       setActiveGame(null);
+      setActiveArcadeGame(null);
       setSecurityOpen(false);
       setActivePersona(id);
       saveActivePersona(id);
-      if (mode === 'agent') {
-        setMode('normal');
-      }
-      speech.updateVoiceSettings({
-        voice: nextConfig.defaultVoice,
-        style: nextConfig.defaultStyle,
-      });
-
-      if (!changed) return;
-
-      const greetMsg: ChatMessage = {
-        id: createId('m'),
-        sender: 'bot',
-        text: nextConfig.greeting,
-        timestamp: Date.now(),
-        kind: 'chat',
-      };
-
-      setSessions((prev) =>
-        prev.map((session) => {
-          if (session.id !== activeSessionId) return session;
-          const hasUser = session.messages.some((m) => m.sender === 'user');
-          const nextMessages = hasUser ? [...session.messages, greetMsg] : [greetMsg];
-          return {
-            ...session,
-            updatedAt: Date.now(),
-            messages: nextMessages,
-          };
-        }),
-      );
-
-      if (speech.voiceEnabled) {
-        void speech.speak(greetMsg.text, greetMsg.id, {
-          overrideVoice: nextConfig.defaultVoice,
-          overrideStyle: nextConfig.defaultStyle,
+      setMode('normal');
+      if (id === 'guddusi') {
+        speech.updateVoiceSettings({
+          voice: nextConfig.defaultVoice,
+          style: nextConfig.defaultStyle,
         });
       }
+      // For Çilek Kız and Aslan Çocuk: close Guddusi's active chat from view while keeping
+      // all Guddusi sessions completely untouched & saved in localStorage; render games-only hub!
     },
-    [activePersona, activeSessionId, mode, speech],
+    [speech],
   );
 
   const handleResetAgent = useCallback(() => {
@@ -650,7 +727,7 @@ export default function App() {
 
   const appendGameMessage = useCallback(
     (turn: GameTurnResult, targetSessionId: string, targetMode: AppMode, prevScore = 0, gameIdOverride?: GameId) => {
-      const updateList = targetMode === 'agent' ? setAgentSessions : setSessions;
+      const updateList = getSessionSetter(targetMode);
       const botMsg: ChatMessage = {
         id: createId('m'),
         sender: 'bot',
@@ -723,7 +800,7 @@ export default function App() {
         const dueIds = new Set(due.map((r) => r.id));
         const targetSession = activeSessionRef.current;
         const targetMode = modeRef.current;
-        const updateList = targetMode === 'agent' ? setAgentSessions : setSessions;
+        const updateList = getSessionSetter(targetMode);
         due.forEach((r) => {
           playReminderChime();
           tryShowNotification('Guddusi Hatırlatıcı', r.text);
@@ -774,7 +851,7 @@ export default function App() {
         setGameTimeLeft(null);
         setGameStats((prev) => recordGameProgress(prev, finishedId, 0, finalScore, 0, false));
         if (targetSession) {
-          const updateList = targetMode === 'agent' ? setAgentSessions : setSessions;
+          const updateList = getSessionSetter(targetMode);
           const endMsg: ChatMessage = {
             id: createId('m'),
             sender: 'bot',
@@ -826,7 +903,7 @@ export default function App() {
     if (!activeSession) return;
     const targetSessionId = activeSession.id;
     const targetMode = mode;
-    const updateList = targetMode === 'agent' ? setAgentSessions : setSessions;
+    const updateList = getSessionSetter(targetMode);
     setIsReplying(true);
     setReplyStatus('Sohbet özetleniyor…');
     try {
@@ -891,7 +968,7 @@ export default function App() {
       options: MediaGenerateOptions = {},
       addUserPromptBubble = false,
     ) => {
-      const updateList = targetMode === 'agent' ? setAgentSessions : setSessions;
+      const updateList = getSessionSetter(targetMode);
 
       if (addUserPromptBubble) {
         const labelPrefix = kind === 'image' ? 'Görsel' : kind === 'video' ? 'Video' : 'Müzik';
@@ -1060,7 +1137,7 @@ export default function App() {
         kind: targetMode === 'agent' ? 'agent' : undefined,
       };
 
-      const updateList = targetMode === 'agent' ? setAgentSessions : setSessions;
+      const updateList = getSessionSetter(targetMode);
 
       updateList((prev) =>
         prev.map((session) => {
@@ -1168,6 +1245,70 @@ export default function App() {
           return;
         }
 
+        // Link & Video opener (instant 0ms!)
+        const linkRequest = detectLinkOrVideoRequest(clean);
+        if (linkRequest) {
+          const botMsg: ChatMessage = {
+            id: createId('m'),
+            sender: 'bot',
+            text:
+              targetMode === 'debate'
+                ? `Al sana bağlantı, zahmet edip kendin açarsın artık! ${linkRequest.action.label}`
+                : linkRequest.replyText,
+            timestamp: Date.now(),
+            kind: 'link',
+            linkAction: linkRequest.action,
+          };
+          updateList((prev) =>
+            prev.map((session) => {
+              if (session.id !== targetSessionId) return session;
+              return {
+                ...session,
+                updatedAt: Date.now(),
+                messages: [...session.messages, botMsg],
+              };
+            }),
+          );
+          if (speech.voiceEnabled) {
+            void speech.speak(botMsg.text, botMsg.id, {
+              listenAfter: speech.conversationMode,
+              overrideStyle:
+                targetMode === 'debate' ? 'kalin' : targetMode === 'agent' ? 'fisilti' : undefined,
+            });
+          }
+          return;
+        }
+
+        // Visual arcade game command (Yapboz, Araba Yarışı, Kart Eşleştirme, Çizim & Boyama)
+        const arcadeCommand = detectArcadeGameCommand(clean);
+        if (arcadeCommand) {
+          setActiveArcadeGame(arcadeCommand);
+          const labels: Record<ArcadeGameId, string> = {
+            puzzle: 'Yapboz',
+            race: 'Araba Yarışı',
+            memory: 'Kart Eşleştirme',
+            coloring: 'Çizim ve Boyama',
+          };
+          const botMsg: ChatMessage = {
+            id: createId('m'),
+            sender: 'bot',
+            text: `${labels[arcadeCommand]} oyununu ayrı ekranda açtım! İyi eğlenceler.`,
+            timestamp: Date.now(),
+            kind: 'chat',
+          };
+          updateList((prev) =>
+            prev.map((session) => {
+              if (session.id !== targetSessionId) return session;
+              return {
+                ...session,
+                updatedAt: Date.now(),
+                messages: [...session.messages, botMsg],
+              };
+            }),
+          );
+          return;
+        }
+
         // Voice/text command to launch a game or open the Games modal
         const gameCommand = detectGameCommand(clean);
         if (gameCommand === 'menu') {
@@ -1175,7 +1316,7 @@ export default function App() {
           const botMsg: ChatMessage = {
             id: createId('m'),
             sender: 'bot',
-            text: 'Oyunları açtım abi! 7 oyundan birini seçebilirsin: Emoji Bilmece, Resfebe, Kelime Bilmece, Zincirleme Kelime, Adam Asmaca, Hızlı Matematik veya Birlikte Hikâye.',
+            text: 'Oyunları açtım abi! Ekran Oyunları (Yapboz, Araba Yarışı, Kart Eşleştirme, Çizim & Boyama) veya 7 Sesli Oyun arasından seçebilirsin.',
             timestamp: Date.now(),
             kind: 'chat',
           };
@@ -1348,13 +1489,18 @@ export default function App() {
                 botMsg = {
                   id: createId('m'),
                   sender: 'bot',
-                  text: liveToolReply,
+                  text:
+                    targetMode === 'debate'
+                      ? `Al sana gerçek veri, itiraz et bakalım: ${liveToolReply}`
+                      : liveToolReply,
                   timestamp: Date.now(),
-                  kind: 'chat',
+                  kind: targetMode === 'debate' ? 'boundary' : 'chat',
                 };
               } else {
                 let aiReply: string | null = null;
                 if (navigator.onLine) {
+                  const controller = new AbortController();
+                  const timer = window.setTimeout(() => controller.abort(), 10000);
                   try {
                     const effectivePrompt = translateReq
                       ? `Aşağıdaki metni ${translateReq.targetLang} diline doğal ve doğru şekilde çevir. Sadece çeviriyi ve gerekirse kısa bir telaffuz/not ekle:\n\n${translateReq.text}`
@@ -1362,12 +1508,13 @@ export default function App() {
                     const res = await fetch('/api/chat', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
+                      signal: controller.signal,
                       body: JSON.stringify({
                         prompt: effectivePrompt,
-                        history: translateReq ? [] : priorMessages.slice(-12),
-                        notes: notes.slice(0, 20),
+                        history: translateReq ? [] : priorMessages.slice(-8),
+                        notes: notes.slice(0, 12),
                         memory: buildMemoryContextString(memory),
-                        persona: activePersona,
+                        persona: targetMode === 'debate' ? 'debate' : activePersona,
                       }),
                     });
                     if (res.ok) {
@@ -1378,6 +1525,8 @@ export default function App() {
                     }
                   } catch {
                     // Fall back gracefully to offline engine below
+                  } finally {
+                    window.clearTimeout(timer);
                   }
                 }
 
@@ -1387,7 +1536,7 @@ export default function App() {
                     sender: 'bot',
                     text: aiReply,
                     timestamp: Date.now(),
-                    kind: 'chat',
+                    kind: targetMode === 'debate' ? 'boundary' : 'chat',
                   };
                 } else {
                   const result = await generateGuddusiReply(clean);
@@ -1397,9 +1546,12 @@ export default function App() {
                   botMsg = {
                     id: createId('m'),
                     sender: 'bot',
-                    text: result.text,
+                    text:
+                      targetMode === 'debate'
+                        ? `Bana bak, çevrimdışıyım diye sustuğumu sanma! Cevabın bu: ${result.text}`
+                        : result.text,
                     timestamp: Date.now(),
-                    kind: result.kind,
+                    kind: targetMode === 'debate' ? 'boundary' : result.kind,
                     source: result.source,
                   };
                 }
@@ -1421,7 +1573,7 @@ export default function App() {
 
         if (speech.voiceEnabled) {
           const responseStyle: SpeechStyle | undefined =
-            botMsg.kind === 'boundary'
+            botMsg.kind === 'boundary' || targetMode === 'debate'
               ? 'kalin'
               : targetMode === 'agent'
                 ? 'fisilti'
@@ -1477,34 +1629,50 @@ export default function App() {
     sendMessageRef.current = handleSendMessage;
   }, [handleSendMessage]);
 
-  // Normal Guddusi greets out loud automatically on open (no PIN needed)
+  // Start voice greeting immediately on open (queued cleanly if browser requires first gesture)
   useEffect(() => {
-    if (!splashDone || didAutoGreetRef.current || !speech.voiceEnabled || isAgentMode) return;
+    if (
+      didAutoGreetRef.current ||
+      !speech.voiceEnabled ||
+      isAgentMode ||
+      isTaskMode ||
+      isKidsGamesOnlyMode
+    ) {
+      return;
+    }
     const firstBot = activeSession.messages.find((m) => m.sender === 'bot');
     const hasUser = activeSession.messages.some((m) => m.sender === 'user');
     if (firstBot && !hasUser) {
       didAutoGreetRef.current = true;
       void speech.speak(firstBot.text, firstBot.id, { queueIfBlocked: true });
     }
-  }, [splashDone, isAgentMode, activeSession.messages, speech]);
-
-  const handleSplashDone = useCallback(() => {
-    setSplashDone(true);
-  }, []);
+  }, [isAgentMode, isTaskMode, isKidsGamesOnlyMode, activeSession.messages, speech]);
 
   const hasUserMessages = activeSession.messages.some((m) => m.sender === 'user');
   const quickPrompts = isAgentMode
     ? AGENT_PROMPTS
-    : activePersona === 'guddusi'
-      ? NORMAL_PROMPTS
-      : personaConfig.quickPrompts;
-  const headerTitle = isAgentMode ? 'Guddusi' : personaConfig.name;
+    : isDebateMode
+      ? DEBATE_PROMPTS
+      : activePersona === 'guddusi'
+        ? NORMAL_PROMPTS
+        : personaConfig.quickPrompts;
+  const headerTitle = isAgentMode
+    ? 'Guddusi'
+    : isDebateMode
+      ? 'Tartışma Modu'
+      : isTaskMode
+        ? 'Görev Modu'
+        : personaConfig.name;
   const activeBgPalette = getBgPalette(appearance.bgPalette);
   const rootBgClass = isAgentMode
     ? 'bg-black text-zinc-100'
-    : activePersona === 'guddusi'
-      ? `${activeBgPalette.appBg} text-slate-900 dark:text-slate-100`
-      : `${personaConfig.appBg} text-slate-900 dark:text-slate-100`;
+    : isDebateMode
+      ? 'bg-[#2A0505] text-red-50'
+      : isTaskMode
+        ? 'bg-slate-50 text-slate-900 dark:bg-[#0B0F14] dark:text-slate-100'
+        : activePersona === 'guddusi'
+          ? `${activeBgPalette.appBg} text-slate-900 dark:text-slate-100`
+          : `${personaConfig.appBg} text-slate-900 dark:text-slate-100`;
   const generatingArtSrc =
     generatingMediaKind === 'image'
       ? mediaArtImage
@@ -1516,7 +1684,7 @@ export default function App() {
 
   return (
     <div className={`flex h-full min-h-0 w-full overflow-hidden ${rootBgClass}`}>
-      <SplashScreen onDone={handleSplashDone} />
+      <SplashScreen />
 
       {pinPromptOpen && (
         <PinLockScreen
@@ -1630,8 +1798,32 @@ export default function App() {
           retroMusic.unlockAndResume();
           handleStartGame(id, timedMode);
         }}
+        onOpenArcadeGame={(id) => {
+          setActiveArcadeGame(id);
+          setGamesOpen(false);
+        }}
         onEndGame={() => handleGameQuickAction('bitir')}
       />
+
+      {activeArcadeGame && (
+        <ArcadeScreen
+          gameId={activeArcadeGame}
+          retroMuted={retroMuted}
+          isKidsMode={isKidsGamesOnlyMode}
+          kidsPersona={
+            activePersona === 'cilek' || activePersona === 'aslan' ? activePersona : undefined
+          }
+          onToggleRetroMute={() => setRetroMuted((prev) => !prev)}
+          onSelectGame={setActiveArcadeGame}
+          onBackToGames={() => {
+            setActiveArcadeGame(null);
+            if (!isKidsGamesOnlyMode) {
+              setGamesOpen(true);
+            }
+          }}
+          onClose={() => setActiveArcadeGame(null)}
+        />
+      )}
 
       <MediaStudioModal
         isOpen={mediaOpen}
@@ -1675,44 +1867,46 @@ export default function App() {
         }}
         remindersCount={reminders.filter((r) => !r.fired).length}
         isAgentMode={isAgentMode}
+        isDebateMode={isDebateMode}
+        isTaskMode={isTaskMode}
         activePersona={activePersona}
         onSelectPersona={handleSelectPersona}
         securityEnabled={securityState.enabled}
         securityOpen={securityOpen}
         onSelectNormalMode={handleSelectNormalMode}
         onSelectAgentMode={handleSelectAgentMode}
+        onSelectDebateMode={handleSelectDebateMode}
+        onSelectTaskMode={handleSelectTaskMode}
         onOpenSecurity={handleOpenSecurity}
         onQuickPrompt={handleSendMessage}
       />
 
       {/* Main chat column */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Guddusi'nin Arkadaşları directly above the Guddusi title header */}
-        <FriendsBar
-          activePersona={activePersona}
-          isAgentMode={isAgentMode}
-          onSelectPersona={handleSelectPersona}
-        />
-
         <header
           className={`relative z-40 flex h-14 shrink-0 items-center justify-between gap-1.5 border-b px-2.5 backdrop-blur-md sm:gap-3 sm:px-6 ${
-            isGameMode
-              ? isAgentMode
-                ? 'border-fuchsia-400/35 bg-gradient-to-r from-fuchsia-950/80 via-violet-950/75 to-cyan-950/80'
-                : 'border-white/55 bg-gradient-to-r from-pink-300/65 via-amber-200/65 to-sky-300/65 dark:border-fuchsia-400/30 dark:from-fuchsia-950/75 dark:via-violet-950/70 dark:to-cyan-950/75'
-              : isAgentMode
-                ? 'border-zinc-800/80 bg-black/95'
-                : activePersona === 'guddusi'
-                  ? activeBgPalette.headerBg
-                  : personaConfig.headerBg
+            isDebateMode
+              ? 'border-red-700/80 bg-gradient-to-r from-red-950 via-red-900 to-rose-950 text-white'
+              : isTaskMode
+                ? 'border-emerald-200 bg-emerald-50/95 text-emerald-950 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-100'
+                : isGameMode
+                  ? isAgentMode
+                    ? 'border-fuchsia-400/35 bg-gradient-to-r from-fuchsia-950/80 via-violet-950/75 to-cyan-950/80'
+                    : 'border-white/55 bg-gradient-to-r from-pink-300/65 via-amber-200/65 to-sky-300/65 dark:border-fuchsia-400/30 dark:from-fuchsia-950/75 dark:via-violet-950/70 dark:to-cyan-950/75'
+                  : isAgentMode
+                    ? 'border-zinc-800/80 bg-black/95'
+                    : activePersona === 'guddusi'
+                      ? activeBgPalette.headerBg
+                      : personaConfig.headerBg
           }`}
         >
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
             <button
               type="button"
-              onClick={() => setSidebarOpen(true)}
+              onClick={() => setSidebarOpen((prev) => !prev)}
               aria-label="Sohbetler ve notlar menüsünü aç"
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors sm:h-10 sm:w-10 lg:hidden ${
+              aria-expanded={sidebarOpen}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors sm:h-10 sm:w-10 ${
                 isAgentMode
                   ? 'text-zinc-300 hover:bg-zinc-900 hover:text-white'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
@@ -1721,7 +1915,7 @@ export default function App() {
               <Menu className="h-5 w-5" />
             </button>
             {isAgentMode ? (
-              <AgentMark size={24} className="shrink-0 lg:hidden" />
+              <AgentMark size={24} className="shrink-0" />
             ) : personaConfig.logoUrl ? (
               <img
                 src={personaConfig.logoUrl}
@@ -1729,7 +1923,7 @@ export default function App() {
                 className="h-7 w-7 shrink-0 rounded-lg object-cover ring-1 ring-black/10"
               />
             ) : (
-              <BrandMark size={24} className="shrink-0 lg:hidden" />
+              <BrandMark size={24} className="shrink-0" />
             )}
             <div className="flex min-w-0 items-baseline gap-1.5">
               <h1
@@ -1762,13 +1956,19 @@ export default function App() {
           </div>
 
           <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
-            {/* Single unified mode button: Normal, Agent, and Security */}
+            {/* Single unified mode button */}
             <ModeSwitcher
               isAgentMode={isAgentMode}
+              isDebateMode={isDebateMode}
+              isTaskMode={isTaskMode}
+              activePersona={activePersona}
               securityEnabled={securityState.enabled}
               securityOpen={securityOpen}
               onSelectNormal={handleSelectNormalMode}
+              onSelectPersona={handleSelectPersona}
               onSelectAgent={handleSelectAgentMode}
+              onSelectDebate={handleSelectDebateMode}
+              onSelectTask={handleSelectTaskMode}
               onSelectSecurity={handleOpenSecurity}
             />
 
@@ -1849,13 +2049,26 @@ export default function App() {
                 handleNewChat();
               }}
               aria-label="Yeni sohbet"
-              className="hidden min-h-[36px] items-center justify-center rounded-xl border border-slate-200 bg-white px-2 text-[13px] font-medium text-slate-800 transition-colors hover:bg-slate-50 min-[420px]:flex sm:min-h-[38px] sm:px-2.5 lg:hidden dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+              className="hidden min-h-[36px] items-center justify-center rounded-xl border border-slate-200 bg-white px-2 text-[13px] font-medium text-slate-800 transition-colors hover:bg-slate-50 min-[420px]:flex sm:min-h-[38px] sm:px-2.5 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
             >
               <Plus className="h-4 w-4 shrink-0" />
             </button>
           </div>
         </header>
 
+        {/* Main body: Games-only Kids Mode, Task Mode (Excel + Slides), or Chat */}
+        {isKidsGamesOnlyMode ? (
+          <KidsGamesHub
+            persona={activePersona === 'aslan' ? 'aslan' : 'cilek'}
+            muted={retroMuted}
+            onToggleMute={() => setRetroMuted((prev) => !prev)}
+            onOpenGame={(id) => setActiveArcadeGame(id)}
+            onSwitchPersona={handleSelectPersona}
+          />
+        ) : isTaskMode ? (
+          <TaskModeWorkspace onExit={handleSelectNormalMode} />
+        ) : (
+        <>
         {/* Scrollable chat thread with colorful Game Mode & artistic Media backdrops */}
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {activeGame && !generatingArtSrc && (
@@ -1882,13 +2095,15 @@ export default function App() {
 
           <main
             aria-live="polite"
-            aria-label={isAgentMode ? 'Ajan Modu sohbeti' : 'Sohbet'}
+            aria-label={isAgentMode ? 'Ajan Modu sohbeti' : isDebateMode ? 'Tartışma Modu sohbeti' : 'Sohbet'}
             className={`guddusi-scroll relative z-10 min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 sm:py-8 ${
               activeGame || generatingArtSrc
                 ? 'bg-transparent'
                 : isAgentMode
                   ? 'bg-black'
-                  : ''
+                  : isDebateMode
+                    ? 'bg-gradient-to-b from-[#2A0505] via-[#3A0808] to-[#1E0404]'
+                    : ''
             }`}
           >
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
@@ -2092,8 +2307,14 @@ export default function App() {
           disabled={isReplying}
           isAgentMode={isAgentMode}
           isGameMode={isGameMode}
-          composerBgClass={activePersona === 'guddusi' ? activeBgPalette.composerBg : personaConfig.composerBg}
-          personaName={isAgentMode ? 'Ajan' : personaConfig.name}
+          composerBgClass={
+            isDebateMode
+              ? 'border-t border-red-800/80 bg-[#230404]/95'
+              : activePersona === 'guddusi'
+                ? activeBgPalette.composerBg
+                : personaConfig.composerBg
+          }
+          personaName={isAgentMode ? 'Ajan' : isDebateMode ? 'Tartışma Modu' : personaConfig.name}
           listenHint={isAgentMode ? undefined : personaConfig.listenHint}
           enhancedKidsListening={!isAgentMode && personaConfig.isKids}
           isListening={speech.isListening}
@@ -2108,6 +2329,8 @@ export default function App() {
           onStopSpeaking={speech.stopSpeaking}
           onClearMicError={speech.clearMicError}
         />
+        </>
+        )}
       </div>
     </div>
   );

@@ -11,12 +11,12 @@ export function SplashScreen({ onDone }: SplashScreenProps) {
   useEffect(() => {
     const exitTimer = window.setTimeout(() => {
       setPhase('exiting');
-    }, 520);
+    }, 200);
 
     const removeTimer = window.setTimeout(() => {
       setPhase('gone');
       onDone?.();
-    }, 760);
+    }, 340);
 
     return () => {
       window.clearTimeout(exitTimer);
@@ -29,7 +29,7 @@ export function SplashScreen({ onDone }: SplashScreenProps) {
   return (
     <div
       aria-hidden="true"
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center gap-3.5 bg-white dark:bg-[#0C0E12] ${
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3.5 bg-white dark:bg-[#0C0E12] ${
         phase === 'exiting' ? 'splash-exiting' : ''
       }`}
     >

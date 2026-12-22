@@ -32,6 +32,9 @@ export const STORAGE_KEYS = {
   voiceSettings: 'guddusi_voice_settings_v1',
   pin: 'guddusi_pin_v1',
   agentSessions: 'guddusi_agent_sessions_v1',
+  debateSessions: 'guddusi_debate_sessions_v1',
+  cilekSessions: 'guddusi_cilek_sessions_v1',
+  aslanSessions: 'guddusi_aslan_sessions_v1',
 } as const;
 
 const VALID_FONT_FAMILIES: ReadonlySet<string> = new Set(FONT_FAMILY_OPTIONS.map((f) => f.id));
@@ -45,7 +48,8 @@ const VALID_STYLES: ReadonlySet<string> = new Set(VOICE_STYLE_OPTIONS.map((s) =>
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   voice: 'Puck',
   style: 'samimi',
-  rate: 1.0,
+  rate: 1.05,
+  engine: 'instant',
 };
 
 const MAX_SESSIONS = 50;
@@ -147,9 +151,10 @@ export function loadVoiceSettings(): VoiceSettings {
         : DEFAULT_VOICE_SETTINGS.style;
     const rate =
       typeof parsed.rate === 'number' && Number.isFinite(parsed.rate)
-        ? Math.min(1.25, Math.max(0.85, parsed.rate))
+        ? Math.min(1.85, Math.max(0.85, parsed.rate))
         : DEFAULT_VOICE_SETTINGS.rate;
-    return { voice, style, rate };
+    const engine = parsed.engine === 'studio' ? 'studio' : 'instant';
+    return { voice, style, rate, engine };
   } catch {
     return DEFAULT_VOICE_SETTINGS;
   }
@@ -291,6 +296,28 @@ export function loadSessions(): ChatSession[] {
                     ? {
                         label: (m.source as Record<string, unknown>).label as string,
                         url: (m.source as Record<string, unknown>).url as string,
+                      }
+                    : undefined,
+                linkAction:
+                  m.linkAction &&
+                  typeof m.linkAction === 'object' &&
+                  typeof (m.linkAction as Record<string, unknown>).url === 'string' &&
+                  typeof (m.linkAction as Record<string, unknown>).label === 'string'
+                    ? {
+                        kind:
+                          (m.linkAction as Record<string, unknown>).kind === 'video'
+                            ? 'video'
+                            : 'link',
+                        label: (m.linkAction as Record<string, unknown>).label as string,
+                        url: (m.linkAction as Record<string, unknown>).url as string,
+                        embedUrl:
+                          typeof (m.linkAction as Record<string, unknown>).embedUrl === 'string'
+                            ? ((m.linkAction as Record<string, unknown>).embedUrl as string)
+                            : undefined,
+                        subtitle:
+                          typeof (m.linkAction as Record<string, unknown>).subtitle === 'string'
+                            ? ((m.linkAction as Record<string, unknown>).subtitle as string)
+                            : undefined,
                       }
                     : undefined,
               }));
@@ -463,8 +490,182 @@ export function clearAllLocalData(): void {
     localStorage.removeItem(STORAGE_KEYS.history);
     localStorage.removeItem(STORAGE_KEYS.sessions);
     localStorage.removeItem(STORAGE_KEYS.agentSessions);
+    localStorage.removeItem(STORAGE_KEYS.debateSessions);
+    localStorage.removeItem(STORAGE_KEYS.cilekSessions);
+    localStorage.removeItem(STORAGE_KEYS.aslanSessions);
     localStorage.removeItem(STORAGE_KEYS.pin);
   } catch {
     // ignore storage errors
   }
 }
+
+export const DEBATE_GREETING =
+  'Tartışma ve Kavga Modu açıldı! Madem karşıma çıktın, sor bakalım ne soracaksan. Lafımı sakınmam, hazır ol!';
+
+export function createEmptyDebateSession(): ChatSession {
+  const now = Date.now();
+  return {
+    id: createId('db'),
+    title: 'Yeni Tartışma',
+    createdAt: now,
+    updatedAt: now,
+    messages: [
+      {
+        id: createId('m'),
+        sender: 'bot',
+        text: DEBATE_GREETING,
+        timestamp: now,
+        kind: 'boundary',
+      },
+    ],
+  };
+}
+
+export function loadDebateSessions(): ChatSession[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.debateSessions);
+    if (!raw) return [createEmptyDebateSession()];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return [createEmptyDebateSession()];
+    const valid: ChatSession[] = parsed
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((item) => {
+        const rawMessages = Array.isArray(item.messages) ? item.messages : [];
+        const messages: ChatMessage[] = rawMessages
+          .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
+          .filter((m) => (m.sender === 'bot' || m.sender === 'user') && typeof m.text === 'string')
+          .map((m) => ({
+            id: typeof m.id === 'string' ? m.id : createId('m'),
+            sender: m.sender as 'bot' | 'user',
+            text: m.text as string,
+            timestamp: typeof m.timestamp === 'number' ? m.timestamp : Date.now(),
+            kind: typeof m.kind === 'string' ? (m.kind as ChatMessage['kind']) : undefined,
+          }));
+        const createdAt = typeof item.createdAt === 'number' ? item.createdAt : Date.now();
+        const updatedAt = typeof item.updatedAt === 'number' ? item.updatedAt : createdAt;
+        const title =
+          typeof item.title === 'string' && item.title.trim()
+            ? item.title.trim()
+            : deriveSessionTitle(messages);
+        return {
+          id: typeof item.id === 'string' ? item.id : createId('db'),
+          title: title === 'Yeni Sohbet' ? 'Yeni Tartışma' : title,
+          createdAt,
+          updatedAt,
+          messages: messages.length ? messages : createEmptyDebateSession().messages,
+        };
+      });
+    return valid.length ? valid : [createEmptyDebateSession()];
+  } catch {
+    return [createEmptyDebateSession()];
+  }
+}
+
+export function saveDebateSessions(sessions: ChatSession[]): void {
+  try {
+    const trimmed = sessions.slice(0, MAX_SESSIONS).map((session) => ({
+      ...session,
+      messages: session.messages.map(({ media: _media, ...rest }) => rest),
+    }));
+    localStorage.setItem(STORAGE_KEYS.debateSessions, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function createEmptyPersonaSession(
+  persona: 'cilek' | 'aslan',
+  greetingText: string,
+): ChatSession {
+  const now = Date.now();
+  return {
+    id: createId(persona === 'cilek' ? 'ck' : 'as'),
+    title: 'Yeni Sohbet',
+    createdAt: now,
+    updatedAt: now,
+    messages: [
+      {
+        id: createId('m'),
+        sender: 'bot',
+        text: greetingText,
+        timestamp: now,
+        kind: 'greeting',
+      },
+    ],
+  };
+}
+
+export function loadPersonaSessions(
+  persona: 'cilek' | 'aslan',
+  greetingText: string,
+): ChatSession[] {
+  const key = persona === 'cilek' ? STORAGE_KEYS.cilekSessions : STORAGE_KEYS.aslanSessions;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [createEmptyPersonaSession(persona, greetingText)];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      return [createEmptyPersonaSession(persona, greetingText)];
+    }
+    const valid: ChatSession[] = parsed
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((item) => {
+        const rawMessages = Array.isArray(item.messages) ? item.messages : [];
+        const messages: ChatMessage[] = rawMessages
+          .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
+          .filter((m) => (m.sender === 'bot' || m.sender === 'user') && typeof m.text === 'string')
+          .map((m) => ({
+            id: typeof m.id === 'string' ? m.id : createId('m'),
+            sender: m.sender as 'bot' | 'user',
+            text: m.text as string,
+            timestamp: typeof m.timestamp === 'number' ? m.timestamp : Date.now(),
+            kind: typeof m.kind === 'string' ? (m.kind as ChatMessage['kind']) : undefined,
+          }));
+        const createdAt = typeof item.createdAt === 'number' ? item.createdAt : Date.now();
+        const updatedAt = typeof item.updatedAt === 'number' ? item.updatedAt : createdAt;
+        const title =
+          typeof item.title === 'string' && item.title.trim()
+            ? item.title.trim()
+            : deriveSessionTitle(messages);
+        return {
+          id: typeof item.id === 'string' ? item.id : createId(persona === 'cilek' ? 'ck' : 'as'),
+          title,
+          createdAt,
+          updatedAt,
+          messages: messages.length ? messages : createEmptyPersonaSession(persona, greetingText).messages,
+        };
+      });
+    return valid.length ? valid : [createEmptyPersonaSession(persona, greetingText)];
+  } catch {
+    return [createEmptyPersonaSession(persona, greetingText)];
+  }
+}
+
+export function savePersonaSessions(persona: 'cilek' | 'aslan', sessions: ChatSession[]): void {
+  const key = persona === 'cilek' ? STORAGE_KEYS.cilekSessions : STORAGE_KEYS.aslanSessions;
+  try {
+    const trimmed = sessions.slice(0, MAX_SESSIONS).map((session) => ({
+      ...session,
+      messages: session.messages.map(({ media: _media, ...rest }) => rest),
+    }));
+    localStorage.setItem(key, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Ensures Guddusi always opens with a fresh new empty chat session,
+ * while preserving all previously saved sessions untouched in history.
+ */
+export function ensureFreshTopSession(
+  existing: ChatSession[],
+  factory: () => ChatSession,
+): ChatSession[] {
+  const first = existing[0];
+  if (first && !first.messages.some((m) => m.sender === 'user')) {
+    return existing;
+  }
+  return [factory(), ...existing].slice(0, MAX_SESSIONS);
+}
+

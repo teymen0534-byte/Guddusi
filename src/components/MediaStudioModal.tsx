@@ -48,9 +48,9 @@ const VIDEO_DURATIONS: ReadonlyArray<VideoDuration> = ['5s', '8s', '10s'];
 const MUSIC_DURATIONS: ReadonlyArray<number> = [15, 24, 35];
 
 const PLACEHOLDERS: Record<MediaKind, string> = {
-  image: 'Örn: Gün batımında İstanbul Boğazı, sinematik ışık, detaylı illüstrasyon...',
-  video: 'Örn: Deniz kenarında yavaşça kıyıya vuran altın renkli dalgalar...',
-  music: 'Örn: Yağmurlu bir akşama uygun sakin ve sıcak bir piyano melodisi...',
+  image: 'İstediğin her renk, nesne, atmosfer ve kompozisyonu tarif et...',
+  video: 'Hareketli sahneyi, havayı ve eşlik etmesini istediğin müziği anlat...',
+  music: 'İstediğin enstrümanı, tempoyu, duyguyu ve atmosferi özgürce tarif et...',
 };
 
 const QUICK_IDEAS: Record<MediaKind, ReadonlyArray<string>> = {
@@ -400,7 +400,7 @@ export function MediaStudioModal({
                   isAgentMode ? 'text-zinc-300' : 'text-slate-700 dark:text-slate-300'
                 }`}
               >
-                Müzik süresi (Hicaz, Lo-Fi, Piyano, Elektronik, Sinematik, Akustik)
+                Müzik süresi (hazır kalıp yok — yazdığın tarife göre sıfırdan bestelenir)
               </span>
               <div className="flex gap-1.5">
                 {MUSIC_DURATIONS.map((sec) => (
@@ -430,8 +430,9 @@ export function MediaStudioModal({
               isAgentMode ? 'text-zinc-300/85' : 'text-slate-600 dark:text-slate-300/90'
             }`}
           >
-            Ücretsiz ve sınırsızdır — ücretli API anahtarı veya kota gerekmez, çevrimdışı da çalışır.
-            Sohbetten de doğrudan isteyebilirsin (örn: “gün batımında kedi çiz”).
+            Ücretli anahtar gerekmeden, yazdığın her tarife göre sıfırdan özgün beste ve katmanlı
+            sahne tasarımı üretilir. Sohbetten de doğrudan isteyebilirsin (örn: “yağmurda hüzünlü
+            keman müziği yap”).
           </p>
 
           <button

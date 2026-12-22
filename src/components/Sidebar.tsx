@@ -20,7 +20,6 @@ import { exportSessionAsPrintableHtml, exportSessionAsText } from '../lib/memory
 import { PERSONA_CONFIGS } from '../lib/personas';
 import type { ChatSession, PersonaId, ThemeMode } from '../types';
 import { AgentMark, BrandMark } from './BrandMark';
-import { FriendsBar } from './FriendsBar';
 import { ModeSwitcher } from './ModeSwitcher';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -48,12 +47,16 @@ interface SidebarProps {
   onSummarizeChat: () => void;
   remindersCount?: number;
   isAgentMode: boolean;
+  isDebateMode?: boolean;
+  isTaskMode?: boolean;
   activePersona: PersonaId;
   onSelectPersona: (id: PersonaId) => void;
   securityEnabled: boolean;
   securityOpen: boolean;
   onSelectNormalMode: () => void;
   onSelectAgentMode: () => void;
+  onSelectDebateMode?: () => void;
+  onSelectTaskMode?: () => void;
   onOpenSecurity: () => void;
   onQuickPrompt: (prompt: string) => void;
 }
@@ -102,12 +105,16 @@ export function Sidebar({
   onSummarizeChat,
   remindersCount = 0,
   isAgentMode,
+  isDebateMode = false,
+  isTaskMode = false,
   activePersona,
   onSelectPersona,
   securityEnabled,
   securityOpen,
   onSelectNormalMode,
   onSelectAgentMode,
+  onSelectDebateMode,
+  onSelectTaskMode,
   onOpenSecurity,
   onQuickPrompt,
 }: SidebarProps) {
@@ -133,6 +140,15 @@ export function Sidebar({
     return () => window.clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   const handleNoteSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const clean = noteInput.trim();
@@ -150,17 +166,6 @@ export function Sidebar({
           : 'border-slate-200/90 bg-white dark:border-slate-800/90 dark:bg-[#11141B]'
       }`}
     >
-      {/* Guddusi'nin Arkadaşları directly above the brand row */}
-      <FriendsBar
-        compact
-        activePersona={activePersona}
-        isAgentMode={isAgentMode}
-        onSelectPersona={(id) => {
-          onSelectPersona(id);
-          onClose();
-        }}
-      />
-
       {/* Brand row */}
       <div
         className={`flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 ${
@@ -189,7 +194,7 @@ export function Sidebar({
           type="button"
           onClick={onClose}
           aria-label="Menüyü kapat"
-          className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+          className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
         >
           <X className="h-5 w-5" />
         </button>
@@ -454,16 +459,39 @@ export function Sidebar({
         <ModeSwitcher
           variant="sidebar"
           isAgentMode={isAgentMode}
+          isDebateMode={isDebateMode}
+          isTaskMode={isTaskMode}
+          activePersona={activePersona}
           securityEnabled={securityEnabled}
           securityOpen={securityOpen}
           onSelectNormal={() => {
             onClose();
             onSelectNormalMode();
           }}
+          onSelectPersona={(id) => {
+            onClose();
+            onSelectPersona(id);
+          }}
           onSelectAgent={() => {
             onClose();
             onSelectAgentMode();
           }}
+          onSelectDebate={
+            onSelectDebateMode
+              ? () => {
+                  onClose();
+                  onSelectDebateMode();
+                }
+              : undefined
+          }
+          onSelectTask={
+            onSelectTaskMode
+              ? () => {
+                  onClose();
+                  onSelectTaskMode();
+                }
+              : undefined
+          }
           onSelectSecurity={() => {
             onClose();
             onOpenSecurity();
@@ -525,27 +553,21 @@ export function Sidebar({
     </aside>
   );
 
-  return (
-    <>
-      {/* Desktop persistent sidebar */}
-      <div className="hidden h-full lg:block">{panelContent}</div>
+  if (!isOpen) return null;
 
-      {/* Mobile slide-over drawer */}
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-40 flex lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Sohbetler ve notlar menüsü"
-        >
-          <div
-            className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs"
-            onClick={onClose}
-            aria-hidden="true"
-          />
-          <div className="relative z-10 h-full">{panelContent}</div>
-        </div>
-      )}
-    </>
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Sohbetler ve notlar menüsü"
+    >
+      <div
+        className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <div className="relative z-10 h-full shadow-2xl">{panelContent}</div>
+    </div>
   );
 }

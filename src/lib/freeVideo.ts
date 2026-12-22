@@ -1,6 +1,6 @@
 import type { VideoAspectRatio, VideoDuration } from '../types';
-import { scheduleMusicArrangement } from './freeMusic';
-import { createGrainCanvas, parseScenePrompt, renderSceneFrame } from './mediaScene';
+import { fetchMusicPlan, scheduleMusicPlan } from './freeMusic';
+import { createGrainCanvas, fetchScenePlan, renderPlanFrame } from './mediaScene';
 
 function pickSupportedVideoMime(): string {
   const candidates = [
@@ -30,29 +30,35 @@ export async function generateFreeVideo(
   const width = aspectRatio === '9:16' ? 540 : 960;
   const height = aspectRatio === '9:16' ? 960 : 540;
 
+  onProgress?.(5);
+  // Fetch bespoke AI-directed scene visuals and bespoke AI-composed soundtrack in parallel
+  const [scenePlan, musicPlan] = await Promise.all([
+    fetchScenePlan(prompt),
+    fetchMusicPlan(prompt, durationSec),
+  ]);
+
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Video çizim alanı başlatılamadı.');
 
-  const spec = parseScenePrompt(prompt);
   const grain = createGrainCanvas();
   const canvasStream = canvas.captureStream(30);
 
-  // Add synchronized procedural background soundtrack if AudioContext is available
   let audioCtx: AudioContext | null = null;
   const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (AudioCtx) {
       audioCtx = new AudioCtx();
       const dest = audioCtx.createMediaStreamDestination();
-      scheduleMusicArrangement(audioCtx, dest, prompt, durationSec, audioCtx.currentTime + 0.05);
+      scheduleMusicPlan(audioCtx, dest, musicPlan, durationSec, audioCtx.currentTime + 0.05);
       tracks.push(...dest.stream.getAudioTracks());
     }
   } catch {
-    // Proceed with video-only stream if audio capture is unavailable
     audioCtx = null;
   }
 
@@ -67,8 +73,7 @@ export async function generateFreeVideo(
     if (ev.data && ev.data.size > 0) chunks.push(ev.data);
   };
 
-  // Render initial frame before starting
-  renderSceneFrame(ctx, width, height, spec, 0, grain);
+  renderPlanFrame(ctx, width, height, scenePlan, 0, grain);
 
   const finished = new Promise<Blob>((resolve, reject) => {
     recorder.onstop = () => {
@@ -89,8 +94,8 @@ export async function generateFreeVideo(
     const step = () => {
       const elapsedMs = performance.now() - startMs;
       const tSec = Math.min(durationSec, elapsedMs / 1000);
-      renderSceneFrame(ctx, width, height, spec, tSec, grain);
-      onProgress?.(Math.min(100, Math.round((elapsedMs / totalMs) * 100)));
+      renderPlanFrame(ctx, width, height, scenePlan, tSec, grain);
+      onProgress?.(Math.min(100, 10 + Math.round((elapsedMs / totalMs) * 90)));
 
       if (elapsedMs < totalMs) {
         window.requestAnimationFrame(step);
@@ -123,6 +128,6 @@ export async function generateFreeVideo(
     url,
     mimeType,
     filename: `guddusi-video-${Date.now()}.${ext}`,
-    text: `“${prompt}” için ${durationSec} saniyelik müzikli ücretsiz videonu hazırladım abi!`,
+    text: `“${prompt}” için ${durationSec} saniyelik özgün video ve “${musicPlan.title}” bestesini hazırladım!`,
   };
 }

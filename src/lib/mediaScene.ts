@@ -1,175 +1,70 @@
 import type { ImageAspectRatio } from '../types';
 
-export type SceneMood =
-  | 'sunset'
-  | 'night'
-  | 'dawn'
-  | 'day'
-  | 'neon'
-  | 'pastel'
-  | 'ember'
-  | 'mono';
+export type SceneWeather =
+  | 'none'
+  | 'snow'
+  | 'rain'
+  | 'stars'
+  | 'fireflies'
+  | 'embers'
+  | 'petals'
+  | 'meteors'
+  | 'aurora'
+  | 'bubbles';
 
-export type SceneSubject =
-  | 'cat'
-  | 'boat'
-  | 'car'
-  | 'space'
-  | 'coffee'
-  | 'heart'
-  | 'camp'
-  | 'flower'
-  | 'city'
-  | 'logo'
-  | 'landscape';
+export type ShapeKind =
+  | 'circle'
+  | 'ellipse'
+  | 'rect'
+  | 'roundRect'
+  | 'polygon'
+  | 'star'
+  | 'wave'
+  | 'ring'
+  | 'rays'
+  | 'cloud'
+  | 'pine'
+  | 'triangle';
 
-export interface SceneSpec {
-  prompt: string;
+export interface SceneShape {
+  kind: ShapeKind;
+  x: number; // 0..1000
+  y: number; // 0..1000
+  w: number; // 5..1000
+  h: number; // 5..1000
+  color: string;
+  color2?: string;
+  opacity: number;
+  rotation: number; // degrees
+  blur: number;
+  motion: 'none' | 'float' | 'drift' | 'pulse' | 'spin' | 'sway';
+  layer: 'back' | 'mid' | 'front';
+}
+
+export interface ScenePlan {
+  caption: string;
+  skyColors: [string, string, string];
+  horizonY: number;
+  orb: {
+    enabled: boolean;
+    x: number;
+    y: number;
+    r: number;
+    color: string;
+    glowColor: string;
+  };
+  water: {
+    enabled: boolean;
+    topColor: string;
+    bottomColor: string;
+    reflectionColor: string;
+  };
+  weather: SceneWeather;
+  particleColor: string;
+  shapes: SceneShape[];
+  label?: string;
   seed: number;
-  mood: SceneMood;
-  subject: SceneSubject;
-  hasWater: boolean;
-  hasMountains: boolean;
-  hasForest: boolean;
-  hasRain: boolean;
-  hasSnow: boolean;
-  hasRainbow: boolean;
-  hasMeteors: boolean;
-  hasBirds: boolean;
-  hasStars: boolean;
-  isIstanbul: boolean;
-  titleText: string;
 }
-
-interface Palette {
-  sky: [string, string, string];
-  orb: string;
-  orbGlow: string;
-  cloud: string;
-  farHill: string;
-  midHill: string;
-  nearSil: string;
-  waterTop: string;
-  waterBot: string;
-  reflection: string;
-  accent: string;
-  particle: string;
-}
-
-const PALETTES: Record<SceneMood, Palette> = {
-  sunset: {
-    sky: ['#1B1438', '#9D3B62', '#F7A459'],
-    orb: '#FFF2C6',
-    orbGlow: 'rgba(255, 194, 102, 0.52)',
-    cloud: 'rgba(255, 188, 148, 0.22)',
-    farHill: '#3B234A',
-    midHill: '#251738',
-    nearSil: '#100B1C',
-    waterTop: '#3E2347',
-    waterBot: '#0F0D20',
-    reflection: 'rgba(255, 204, 128, 0.65)',
-    accent: '#FF9E64',
-    particle: '#FFE3B0',
-  },
-  night: {
-    sky: ['#050814', '#0F1B3D', '#1F305E'],
-    orb: '#F4F6FF',
-    orbGlow: 'rgba(186, 210, 255, 0.36)',
-    cloud: 'rgba(138, 165, 224, 0.12)',
-    farHill: '#0D1730',
-    midHill: '#080E20',
-    nearSil: '#03050C',
-    waterTop: '#0B1633',
-    waterBot: '#030611',
-    reflection: 'rgba(216, 232, 255, 0.55)',
-    accent: '#9CC2FF',
-    particle: '#FFFFFF',
-  },
-  dawn: {
-    sky: ['#2D2E5E', '#A87899', '#FCD9B8'],
-    orb: '#FFF7E8',
-    orbGlow: 'rgba(255, 228, 196, 0.5)',
-    cloud: 'rgba(255, 228, 218, 0.32)',
-    farHill: '#5C547A',
-    midHill: '#393357',
-    nearSil: '#1B1830',
-    waterTop: '#6A5B82',
-    waterBot: '#1F1B38',
-    reflection: 'rgba(255, 232, 200, 0.55)',
-    accent: '#FFD1B0',
-    particle: '#FFF5E1',
-  },
-  day: {
-    sky: ['#1F6AA5', '#52A7E0', '#CBEAF8'],
-    orb: '#FFF9D6',
-    orbGlow: 'rgba(255, 245, 190, 0.52)',
-    cloud: 'rgba(255, 255, 255, 0.45)',
-    farHill: '#4A7C9B',
-    midHill: '#2C5C78',
-    nearSil: '#173647',
-    waterTop: '#1E6B94',
-    waterBot: '#0B2F4A',
-    reflection: 'rgba(255, 252, 224, 0.5)',
-    accent: '#7DD3FC',
-    particle: '#FFFFFF',
-  },
-  neon: {
-    sky: ['#090418', '#1E0A3C', '#5C1366'],
-    orb: '#FF4FD8',
-    orbGlow: 'rgba(255, 79, 216, 0.48)',
-    cloud: 'rgba(64, 245, 255, 0.14)',
-    farHill: '#1B0D3B',
-    midHill: '#100726',
-    nearSil: '#060312',
-    waterTop: '#240E4D',
-    waterBot: '#070316',
-    reflection: 'rgba(56, 242, 255, 0.58)',
-    accent: '#38F2FF',
-    particle: '#79F8FF',
-  },
-  pastel: {
-    sky: ['#B5B8F0', '#E8B8D8', '#FCE4C8'],
-    orb: '#FFFDF5',
-    orbGlow: 'rgba(255, 245, 232, 0.58)',
-    cloud: 'rgba(255, 255, 255, 0.42)',
-    farHill: '#8D8AB8',
-    midHill: '#6A6394',
-    nearSil: '#3D375E',
-    waterTop: '#9A8CC0',
-    waterBot: '#463D69',
-    reflection: 'rgba(255, 248, 235, 0.52)',
-    accent: '#F9A8D4',
-    particle: '#FFFDF7',
-  },
-  ember: {
-    sky: ['#160608', '#4F1214', '#C44522'],
-    orb: '#FFD27D',
-    orbGlow: 'rgba(255, 138, 61, 0.5)',
-    cloud: 'rgba(255, 120, 64, 0.18)',
-    farHill: '#360F12',
-    midHill: '#21090C',
-    nearSil: '#0C0305',
-    waterTop: '#451212',
-    waterBot: '#0E0405',
-    reflection: 'rgba(255, 178, 92, 0.62)',
-    accent: '#FF9B42',
-    particle: '#FFCC70',
-  },
-  mono: {
-    sky: ['#0A0A0C', '#242429', '#5E5E68'],
-    orb: '#F4F4F5',
-    orbGlow: 'rgba(255, 255, 255, 0.28)',
-    cloud: 'rgba(255, 255, 255, 0.12)',
-    farHill: '#28282E',
-    midHill: '#17171B',
-    nearSil: '#070709',
-    waterTop: '#24242A',
-    waterBot: '#060608',
-    reflection: 'rgba(244, 244, 245, 0.46)',
-    accent: '#E4E4E7',
-    particle: '#F4F4F5',
-  },
-};
 
 function hashPrompt(str: string): number {
   let h = 2166136261;
@@ -191,75 +86,239 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-export function parseScenePrompt(prompt: string, nonce = Date.now()): SceneSpec {
-  const lower = prompt.toLocaleLowerCase('tr-TR');
-  const seed = hashPrompt(`${lower}:${nonce}`);
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
 
-  let mood: SceneMood = 'sunset';
-  if (/neon|siber|cyber|fütüristik|futuristik|mor|pembe\s+ışık|lazer/.test(lower)) mood = 'neon';
-  else if (/siyah[\s-]*beyaz|monokrom|gri|karanlık|gölge|ajan/.test(lower)) mood = 'mono';
-  else if (/ateş|volkan|lav|kızıl|ejderha|cehennem|kırmızı/.test(lower)) mood = 'ember';
-  else if (/gece|ay\s*ışığ|yıldız|uzay|astronot|galaksi|meteor|roket/.test(lower)) mood = 'night';
-  else if (/şafak|sabah|erken/.test(lower)) mood = 'dawn';
-  else if (/pastel|rüya|tatlı|bebek|lavanta/.test(lower)) mood = 'pastel';
-  else if (/gündüz|güneşli|yaz|plaj|mavi|gökkuşağ|ayçiçeğ|bahar/.test(lower)) mood = 'day';
-  else if (/gün\s*batım|akşam|altın|turuncu/.test(lower)) mood = 'sunset';
+function validHex(s: unknown, fallback: string): string {
+  if (typeof s === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(s.trim())) {
+    return s.trim();
+  }
+  return fallback;
+}
 
-  const isIstanbul = /istanbul|boğaz|bogaz|galata|kız\s*kulesi|sultanahmet|cami/.test(lower);
+function sanitizeScenePlan(raw: Partial<ScenePlan>, prompt: string, seed: number): ScenePlan {
+  const skyRaw = Array.isArray(raw.skyColors) ? raw.skyColors : [];
+  const skyColors: [string, string, string] = [
+    validHex(skyRaw[0], '#161B3B'),
+    validHex(skyRaw[1], '#6C3B7E'),
+    validHex(skyRaw[2], '#F4A261'),
+  ];
 
-  let subject: SceneSubject = 'landscape';
-  if (/logo|amblem|ikon|simge|monogram/.test(lower)) subject = 'logo';
-  else if (/kedi|pisi|miyav/.test(lower)) subject = 'cat';
-  else if (/astronot|uzay|gezegen|galaksi|roket|satürn/.test(lower)) subject = 'space';
-  else if (/kahve|fincan|çay|bardak|kupa/.test(lower)) subject = 'coffee';
-  else if (/kalp|aşk|sevgi|romantik/.test(lower)) subject = 'heart';
-  else if (/kamp|çadır|cadir|ateş\s*baş/.test(lower)) subject = 'camp';
-  else if (/araba|otomobil|spor\s*araç|motor/.test(lower)) subject = 'car';
-  else if (/gemi|vapur|tekne|yelken/.test(lower)) subject = 'boat';
-  else if (/çiçek|cicek|ayçiçeğ|gül|papatya|lale|bahçe/.test(lower)) subject = 'flower';
-  else if (isIstanbul || /şehir|sehir|bina|gökdelen|metropol|sokak/.test(lower)) subject = 'city';
-
-  const hasWater =
-    isIstanbul ||
-    subject === 'boat' ||
-    /deniz|dalga|okyanus|göl|gol|sahil|plaj|nehir|boğaz|su\b/.test(lower) ||
-    subject === 'landscape';
-  const hasForest = /orman|ağaç|agac|çam|cam|doğa|doga|kamp/.test(lower) || subject === 'camp';
-  const hasMountains =
-    /dağ|dag|tepe|vadi|zirve|karlı/.test(lower) || (!isIstanbul && subject === 'landscape');
-  const hasRain = /yağmur|yagmur|fırtına|firtina|ıslak/.test(lower);
-  const hasSnow = /kar\b|karlı|kış|kis|buz|soğuk/.test(lower);
-  const hasRainbow = /gökkuşağ|gokkusag/.test(lower);
-  const hasMeteors = /meteor|kayan\s*yıldız|kuyruklu/.test(lower);
-  const hasBirds = /kuş|kus|martı|marti/.test(lower) || (isIstanbul && mood !== 'night');
-  const hasStars =
-    mood === 'night' || mood === 'neon' || subject === 'space' || /yıldız|gece|ay/.test(lower);
-
-  const words = prompt
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter((w) => w.length > 1)
-    .slice(0, 2);
-  const titleText = (words.join(' ') || 'GUDDUSI').toLocaleUpperCase('tr-TR');
+  const shapes: SceneShape[] = Array.isArray(raw.shapes)
+    ? raw.shapes.slice(0, 50).map((sh) => ({
+        kind: sh.kind || 'circle',
+        x: clamp(Number(sh.x) || 500, -100, 1100),
+        y: clamp(Number(sh.y) || 500, -100, 1100),
+        w: clamp(Number(sh.w) || 120, 4, 1400),
+        h: clamp(Number(sh.h) || 120, 4, 1400),
+        color: validHex(sh.color, '#FFFFFF'),
+        color2: sh.color2 ? validHex(sh.color2, '#FFFFFF') : undefined,
+        opacity: clamp(Number(sh.opacity) || 0.85, 0.05, 1),
+        rotation: clamp(Number(sh.rotation) || 0, -360, 360),
+        blur: clamp(Number(sh.blur) || 0, 0, 30),
+        motion: sh.motion || 'none',
+        layer: sh.layer || 'mid',
+      }))
+    : [];
 
   return {
+    caption:
+      typeof raw.caption === 'string' && raw.caption.trim()
+        ? raw.caption.trim()
+        : `“${prompt.slice(0, 50)}” için özgün sahne`,
+    skyColors,
+    horizonY: clamp(Number(raw.horizonY) || 0.62, 0.2, 0.92),
+    orb: {
+      enabled: raw.orb?.enabled !== false,
+      x: clamp(Number(raw.orb?.x) || 0.5, 0.08, 0.92),
+      y: clamp(Number(raw.orb?.y) || 0.34, 0.08, 0.82),
+      r: clamp(Number(raw.orb?.r) || 0.1, 0.03, 0.28),
+      color: validHex(raw.orb?.color, '#FFF3C4'),
+      glowColor: validHex(raw.orb?.glowColor, '#FFB703'),
+    },
+    water: {
+      enabled: Boolean(raw.water?.enabled),
+      topColor: validHex(raw.water?.topColor, '#264653'),
+      bottomColor: validHex(raw.water?.bottomColor, '#0B1320'),
+      reflectionColor: validHex(raw.water?.reflectionColor, '#FFD166'),
+    },
+    weather: raw.weather || 'stars',
+    particleColor: validHex(raw.particleColor, '#FFFFFF'),
+    shapes,
+    label: typeof raw.label === 'string' ? raw.label.trim().slice(0, 36) : '',
+    seed,
+  };
+}
+
+/**
+ * Dynamic offline scene generator derived from the prompt string (no fixed templates).
+ */
+export function buildLocalScenePlan(prompt: string, nonce = Date.now()): ScenePlan {
+  const lower = prompt.toLocaleLowerCase('tr-TR');
+  const seed = hashPrompt(`${lower}:${nonce}`);
+  const rand = mulberry32(seed);
+
+  let skyColors: [string, string, string] = ['#1B1438', '#9D3B62', '#F7A459'];
+  let orbColor = '#FFF2C6';
+  let glowColor = '#FFB76B';
+  let weather: SceneWeather = 'stars';
+  let particleColor = '#FFFFFF';
+  let hasWater = /deniz|dalga|okyanus|göl|sahil|boğaz|nehir|su\b|istanbul/.test(lower);
+
+  if (/neon|siber|cyber|fütüristik|mor|lazer/.test(lower)) {
+    skyColors = ['#090418', '#220A48', '#7A1F7D'];
+    orbColor = '#FF55DC';
+    glowColor = '#38F2FF';
+    weather = 'fireflies';
+    particleColor = '#79F8FF';
+  } else if (/gece|ay\s*ışığ|yıldız|uzay|galaksi|meteor/.test(lower)) {
+    skyColors = ['#050814', '#101F47', '#263B70'];
+    orbColor = '#F4F6FF';
+    glowColor = '#8AB4FF';
+    weather = /meteor/.test(lower) ? 'meteors' : 'stars';
+  } else if (/gündüz|yaz|plaj|mavi|bahar|çiçek|gökkuşağ/.test(lower)) {
+    skyColors = ['#1E6FA8', '#56B4E9', '#D6F2FF'];
+    orbColor = '#FFF9D1';
+    glowColor = '#FFD166';
+    weather = /çiçek|bahar|pembe/.test(lower) ? 'petals' : 'none';
+  } else if (/pembe|çilek|tatlı|rüya|pastel|kedi/.test(lower)) {
+    skyColors = ['#6D5B97', '#E88FB6', '#FFE1C8'];
+    orbColor = '#FFF8EE';
+    glowColor = '#F9A8D4';
+    weather = 'fireflies';
+    particleColor = '#FFF3C4';
+  } else if (/ateş|lav|volkan|kızıl|ejderha/.test(lower)) {
+    skyColors = ['#1A060A', '#621419', '#D45424'];
+    orbColor = '#FFD88A';
+    glowColor = '#FF7E2E';
+    weather = 'embers';
+    particleColor = '#FFCC70';
+  } else if (/kar|kış|buz|kutup|aurora/.test(lower)) {
+    skyColors = ['#0B1D33', '#1C4B63', '#7BC4D4'];
+    orbColor = '#F0FAFF';
+    glowColor = '#6EF2C5';
+    weather = /aurora|kutup/.test(lower) ? 'aurora' : 'snow';
+  } else if (/yağmur|fırtına/.test(lower)) {
+    skyColors = ['#0E1726', '#2A3E57', '#536E8A'];
+    orbColor = '#DDE8F5';
+    glowColor = '#93B4D4';
+    weather = 'rain';
+  }
+
+  const shapes: SceneShape[] = [];
+  // Generate organic layered horizon shapes unique to this seed
+  for (let i = 0; i < 6; i += 1) {
+    shapes.push({
+      kind: 'cloud',
+      x: 100 + rand() * 800,
+      y: 120 + rand() * 320,
+      w: 180 + rand() * 240,
+      h: 45 + rand() * 45,
+      color: orbColor,
+      opacity: 0.14 + rand() * 0.14,
+      rotation: 0,
+      blur: 4,
+      motion: 'drift',
+      layer: 'back',
+    });
+  }
+  for (let i = 0; i < 5; i += 1) {
+    shapes.push({
+      kind: 'wave',
+      x: 500,
+      y: 540 + i * 32,
+      w: 1200,
+      h: 120 + rand() * 80,
+      color: i < 2 ? skyColors[1] : '#0D1322',
+      opacity: 0.35 + i * 0.14,
+      rotation: 0,
+      blur: 0,
+      motion: 'sway',
+      layer: i < 2 ? 'back' : 'mid',
+    });
+  }
+  for (let i = 0; i < 10; i += 1) {
+    shapes.push({
+      kind: /orman|ağaç|kamp|doğa|kar/.test(lower) ? 'pine' : rand() > 0.5 ? 'circle' : 'triangle',
+      x: 60 + i * 95 + (rand() - 0.5) * 40,
+      y: 660 + rand() * 80,
+      w: 55 + rand() * 65,
+      h: 110 + rand() * 140,
+      color: '#0C1220',
+      opacity: 0.88,
+      rotation: 0,
+      blur: 0,
+      motion: /orman|ağaç|rüzgar/.test(lower) ? 'sway' : 'none',
+      layer: 'front',
+    });
+  }
+  // Ambient luminous accents
+  for (let i = 0; i < 6; i += 1) {
+    shapes.push({
+      kind: rand() > 0.5 ? 'ring' : 'star',
+      x: 120 + rand() * 760,
+      y: 120 + rand() * 520,
+      w: 24 + rand() * 70,
+      h: 24 + rand() * 70,
+      color: glowColor,
+      opacity: 0.28 + rand() * 0.35,
+      rotation: rand() * 90,
+      blur: 2,
+      motion: 'pulse',
+      layer: 'front',
+    });
+  }
+
+  return sanitizeScenePlan(
+    {
+      caption: `“${prompt.slice(0, 50)}” için özgün dinamik sahne`,
+      skyColors,
+      horizonY: 0.62,
+      orb: {
+        enabled: true,
+        x: 0.32 + rand() * 0.36,
+        y: 0.28 + rand() * 0.24,
+        r: 0.08 + rand() * 0.05,
+        color: orbColor,
+        glowColor,
+      },
+      water: {
+        enabled: hasWater,
+        topColor: skyColors[1],
+        bottomColor: '#060A14',
+        reflectionColor: orbColor,
+      },
+      weather,
+      particleColor,
+      shapes,
+      label: '',
+    },
     prompt,
     seed,
-    mood,
-    subject,
-    hasWater,
-    hasMountains,
-    hasForest,
-    hasRain,
-    hasSnow,
-    hasRainbow,
-    hasMeteors,
-    hasBirds,
-    hasStars,
-    isIstanbul,
-    titleText,
-  };
+  );
+}
+
+export async function fetchScenePlan(prompt: string): Promise<ScenePlan> {
+  const seed = hashPrompt(`${prompt}:${Date.now()}`);
+  if (typeof navigator !== 'undefined' && navigator.onLine) {
+    try {
+      const res = await fetch('/api/media/scene-plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { plan?: Partial<ScenePlan> };
+        if (data.plan) {
+          return sanitizeScenePlan(data.plan, prompt, seed);
+        }
+      }
+    } catch {
+      // fall back to local dynamic scene generation
+    }
+  }
+  return buildLocalScenePlan(prompt, seed);
 }
 
 export function getImageDimensions(ratio: ImageAspectRatio): { width: number; height: number } {
@@ -289,681 +348,235 @@ export function createGrainCanvas(): HTMLCanvasElement {
       img.data[i] = v;
       img.data[i + 1] = v;
       img.data[i + 2] = v;
-      img.data[i + 3] = 16;
+      img.data[i + 3] = 14;
     }
     ctx.putImageData(img, 0, 0);
   }
   return c;
 }
 
-function drawMountainLayer(
+function drawShape(
   ctx: CanvasRenderingContext2D,
+  shape: SceneShape,
   w: number,
-  horizonY: number,
-  amp: number,
-  freq: number,
-  phase: number,
-  color: string,
-): void {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(0, horizonY + amp * 0.4);
-  const steps = 42;
-  for (let i = 0; i <= steps; i += 1) {
-    const x = (i / steps) * w;
-    const n =
-      Math.sin(i * freq + phase) * 0.55 +
-      Math.sin(i * freq * 2.13 + phase * 1.7) * 0.3 +
-      Math.cos(i * freq * 0.52 - phase) * 0.15;
-    const y = horizonY - Math.abs(n) * amp;
-    ctx.lineTo(x, y);
-  }
-  ctx.lineTo(w, horizonY + amp * 0.6);
-  ctx.lineTo(w, horizonY + 500);
-  ctx.lineTo(0, horizonY + 500);
-  ctx.closePath();
-  ctx.fill();
-}
-
-function drawPineTree(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  baseY: number,
-  height: number,
-  color: string,
-  sway: number,
-): void {
-  ctx.fillStyle = color;
-  for (let tier = 0; tier < 3; tier += 1) {
-    const ty = baseY - height * (0.28 + tier * 0.24);
-    const th = height * (0.48 - tier * 0.08);
-    const tw = height * (0.34 - tier * 0.07);
-    const sx = sway * (tier + 1) * 0.6;
-    ctx.beginPath();
-    ctx.moveTo(x + sx, ty - th);
-    ctx.lineTo(x - tw, ty + th * 0.32);
-    ctx.lineTo(x + tw, ty + th * 0.32);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-function drawCitySkyline(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  horizonY: number,
-  pal: Palette,
-  rand: () => number,
-  isIstanbul: boolean,
+  h: number,
   time: number,
+  idx: number,
 ): void {
-  const count = Math.floor(w / 46);
-  ctx.fillStyle = pal.nearSil;
-  for (let i = 0; i < count; i += 1) {
-    const bw = 28 + rand() * 44;
-    const bx = (i / count) * w - 6;
-    const bh = 42 + rand() * (horizonY * 0.34);
-    ctx.fillStyle = pal.midHill;
-    ctx.fillRect(bx, horizonY - bh, bw, bh + 4);
+  let x = (shape.x / 1000) * w;
+  let y = (shape.y / 1000) * h;
+  let sw = (shape.w / 1000) * w;
+  let sh = (shape.h / 1000) * h;
+  let rot = (shape.rotation * Math.PI) / 180;
+  let alpha = shape.opacity;
 
-    // Warm lit windows
-    ctx.fillStyle = pal.accent;
-    const rows = Math.floor(bh / 14);
-    const cols = Math.floor(bw / 10);
-    for (let r = 1; r < rows; r += 1) {
-      for (let c = 1; c < cols; c += 1) {
-        const flicker = Math.sin(time * 0.9 + i * 1.7 + r * 3.1 + c * 2.3);
-        if (rand() > 0.62 && flicker > -0.6) {
-          ctx.globalAlpha = 0.22 + (flicker + 1) * 0.16;
-          ctx.fillRect(bx + c * 9, horizonY - bh + r * 12, 4, 6);
-        }
-      }
-    }
-    ctx.globalAlpha = 1;
+  if (shape.motion === 'float') {
+    y += Math.sin(time * 1.4 + idx) * h * 0.018;
+  } else if (shape.motion === 'drift') {
+    x = ((x + time * (18 + (idx % 4) * 5)) % (w + sw * 1.6)) - sw * 0.8;
+  } else if (shape.motion === 'pulse') {
+    const p = 1 + Math.sin(time * 2.2 + idx * 0.7) * 0.08;
+    sw *= p;
+    sh *= p;
+    alpha *= 0.8 + Math.sin(time * 2.2 + idx * 0.7) * 0.2;
+  } else if (shape.motion === 'spin') {
+    rot += time * 0.35;
+  } else if (shape.motion === 'sway') {
+    rot += Math.sin(time * 1.5 + idx) * 0.06;
+    x += Math.sin(time * 0.9 + idx) * w * 0.012;
   }
 
-  if (isIstanbul) {
-    // Classic silhouette dome + minarets + Galata-inspired tower
-    const cx = w * 0.52;
-    ctx.fillStyle = pal.nearSil;
-    ctx.beginPath();
-    ctx.arc(cx, horizonY - 22, 54, Math.PI, 0);
-    ctx.fill();
-    ctx.fillRect(cx - 56, horizonY - 24, 112, 26);
+  ctx.save();
+  ctx.globalAlpha = clamp(alpha, 0.02, 1);
+  if (shape.blur > 0) {
+    ctx.filter = `blur(${Math.round((shape.blur / 1000) * Math.min(w, h) * 0.75)}px)`;
+  }
+  ctx.translate(x, y);
+  ctx.rotate(rot);
 
-    const minaretOffsets = [-76, -60, 60, 76];
-    for (const dx of minaretOffsets) {
-      const mx = cx + dx;
-      const mh = Math.abs(dx) > 65 ? 118 : 138;
-      ctx.fillRect(mx - 4, horizonY - mh, 8, mh);
+  const fill: string | CanvasGradient = shape.color2
+    ? (() => {
+        const g = ctx.createLinearGradient(-sw / 2, -sh / 2, sw / 2, sh / 2);
+        g.addColorStop(0, shape.color);
+        g.addColorStop(1, shape.color2);
+        return g;
+      })()
+    : shape.color;
+
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = fill;
+
+  switch (shape.kind) {
+    case 'circle':
       ctx.beginPath();
-      ctx.moveTo(mx - 5, horizonY - mh);
-      ctx.lineTo(mx, horizonY - mh - 24);
-      ctx.lineTo(mx + 5, horizonY - mh);
+      ctx.arc(0, 0, Math.min(sw, sh) / 2, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'ellipse':
+      ctx.beginPath();
+      ctx.ellipse(0, 0, sw / 2, sh / 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'rect':
+      ctx.fillRect(-sw / 2, -sh / 2, sw, sh);
+      break;
+    case 'roundRect':
+      ctx.beginPath();
+      ctx.roundRect(-sw / 2, -sh / 2, sw, sh, Math.min(sw, sh) * 0.22);
+      ctx.fill();
+      break;
+    case 'triangle':
+      ctx.beginPath();
+      ctx.moveTo(0, -sh / 2);
+      ctx.lineTo(sw / 2, sh / 2);
+      ctx.lineTo(-sw / 2, sh / 2);
       ctx.closePath();
       ctx.fill();
-    }
-
-    // Galata-style tower silhouette on the left
-    const gx = w * 0.22;
-    ctx.fillRect(gx - 15, horizonY - 122, 30, 124);
-    ctx.beginPath();
-    ctx.moveTo(gx - 19, horizonY - 122);
-    ctx.lineTo(gx, horizonY - 166);
-    ctx.lineTo(gx + 19, horizonY - 122);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-function drawLogoEmblem(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  pal: Palette,
-  spec: SceneSpec,
-  time: number,
-): void {
-  const cx = w * 0.5;
-  const cy = h * 0.45;
-  const r = Math.min(w, h) * 0.24;
-  const pulse = 1 + Math.sin(time * 1.6) * 0.025;
-
-  // Soft back halo
-  const halo = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 2.2);
-  halo.addColorStop(0, pal.orbGlow);
-  halo.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 2.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(pulse, pulse);
-
-  // Outer ring
-  ctx.strokeStyle = pal.orb;
-  ctx.lineWidth = Math.max(4, r * 0.055);
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Inner geometric diamond / hexagon
-  ctx.rotate(time * 0.15);
-  ctx.strokeStyle = pal.accent;
-  ctx.lineWidth = Math.max(3, r * 0.035);
-  ctx.beginPath();
-  for (let i = 0; i < 6; i += 1) {
-    const a = (Math.PI / 3) * i - Math.PI / 2;
-    const px = Math.cos(a) * r * 0.78;
-    const py = Math.sin(a) * r * 0.78;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.stroke();
-
-  // Central stylized 4-point star
-  ctx.fillStyle = pal.orb;
-  ctx.beginPath();
-  for (let i = 0; i < 8; i += 1) {
-    const rad = i % 2 === 0 ? r * 0.48 : r * 0.16;
-    const a = (Math.PI / 4) * i - Math.PI / 2;
-    const px = Math.cos(a) * rad;
-    const py = Math.sin(a) * rad;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  // Title text
-  ctx.fillStyle = pal.orb;
-  ctx.font = `700 ${Math.round(Math.min(w, h) * 0.052)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(spec.titleText, cx, cy + r * 1.65);
-}
-
-function drawSpaceSubject(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  pal: Palette,
-  time: number,
-): void {
-  const px = w * 0.64;
-  const py = h * 0.36;
-  const pr = Math.min(w, h) * 0.16;
-
-  // Planet rings behind
-  ctx.save();
-  ctx.translate(px, py);
-  ctx.rotate(-0.28);
-  ctx.strokeStyle = pal.accent;
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = pr * 0.18;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, pr * 2.05, pr * 0.42, 0, Math.PI, Math.PI * 2);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.restore();
-
-  // Planet body
-  const pg = ctx.createRadialGradient(px - pr * 0.35, py - pr * 0.35, pr * 0.1, px, py, pr);
-  pg.addColorStop(0, pal.orb);
-  pg.addColorStop(0.55, pal.accent);
-  pg.addColorStop(1, '#1A1335');
-  ctx.fillStyle = pg;
-  ctx.beginPath();
-  ctx.arc(px, py, pr, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Front ring arc
-  ctx.save();
-  ctx.translate(px, py);
-  ctx.rotate(-0.28);
-  ctx.strokeStyle = pal.orb;
-  ctx.globalAlpha = 0.72;
-  ctx.lineWidth = pr * 0.14;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, pr * 2.05, pr * 0.42, 0, 0, Math.PI);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.restore();
-
-  // Rising rocket silhouette
-  const rx = w * 0.28 + Math.sin(time * 0.8) * 6;
-  const ry = h * 0.58 - ((time * 28) % (h * 0.25));
-  ctx.save();
-  ctx.translate(rx, ry);
-  ctx.rotate(-0.42);
-  const s = Math.min(w, h) * 0.055;
-  // Flame
-  ctx.fillStyle = '#FFAE42';
-  ctx.beginPath();
-  ctx.moveTo(-s * 0.28, s * 0.9);
-  ctx.lineTo(0, s * (1.8 + Math.sin(time * 22) * 0.25));
-  ctx.lineTo(s * 0.28, s * 0.9);
-  ctx.closePath();
-  ctx.fill();
-  // Body
-  ctx.fillStyle = '#F4F6FF';
-  ctx.beginPath();
-  ctx.moveTo(0, -s * 1.1);
-  ctx.quadraticCurveTo(s * 0.55, -s * 0.1, s * 0.35, s * 0.9);
-  ctx.lineTo(-s * 0.35, s * 0.9);
-  ctx.quadraticCurveTo(-s * 0.55, -s * 0.1, 0, -s * 1.1);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawCatSilhouette(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  horizonY: number,
-  pal: Palette,
-  time: number,
-): void {
-  const cx = w * 0.5;
-  const s = Math.min(w, horizonY) * 0.24;
-  const baseY = horizonY + s * 0.65;
-
-  // Roof ledge
-  ctx.fillStyle = pal.nearSil;
-  ctx.fillRect(0, baseY - 6, w, 400);
-
-  ctx.save();
-  ctx.translate(cx, baseY);
-
-  // Curved animated tail
-  ctx.strokeStyle = pal.nearSil;
-  ctx.lineWidth = s * 0.13;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(s * 0.28, -s * 0.15);
-  const tailSwing = Math.sin(time * 1.8) * s * 0.22;
-  ctx.bezierCurveTo(
-    s * 0.85,
-    -s * 0.1,
-    s * 0.95 + tailSwing,
-    -s * 0.95,
-    s * 0.62 + tailSwing * 1.2,
-    -s * 1.15,
-  );
-  ctx.stroke();
-
-  // Body
-  ctx.fillStyle = pal.nearSil;
-  ctx.beginPath();
-  ctx.ellipse(0, -s * 0.48, s * 0.42, s * 0.56, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Head
-  ctx.beginPath();
-  ctx.arc(0, -s * 1.12, s * 0.3, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Ears
-  ctx.beginPath();
-  ctx.moveTo(-s * 0.26, -s * 1.25);
-  ctx.lineTo(-s * 0.22, -s * 1.6);
-  ctx.lineTo(-s * 0.04, -s * 1.36);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(s * 0.26, -s * 1.25);
-  ctx.lineTo(s * 0.22, -s * 1.6);
-  ctx.lineTo(s * 0.04, -s * 1.36);
-  ctx.closePath();
-  ctx.fill();
-
-  // Soft glowing eyes
-  const blink = Math.sin(time * 0.9) > 0.96 ? 0.15 : 1;
-  ctx.fillStyle = pal.orb;
-  ctx.beginPath();
-  ctx.ellipse(-s * 0.1, -s * 1.12, s * 0.055, s * 0.04 * blink, 0, 0, Math.PI * 2);
-  ctx.ellipse(s * 0.1, -s * 1.12, s * 0.055, s * 0.04 * blink, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.restore();
-}
-
-function drawBoat(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  horizonY: number,
-  pal: Palette,
-  time: number,
-): void {
-  const bx = w * 0.36 + ((time * 14) % (w * 0.25)) - w * 0.08;
-  const by = horizonY + 34 + Math.sin(time * 1.9) * 5;
-  const s = Math.min(w, horizonY) * 0.16;
-
-  ctx.save();
-  ctx.translate(bx, by);
-  ctx.rotate(Math.sin(time * 1.5) * 0.03);
-
-  ctx.fillStyle = pal.nearSil;
-  // Hull
-  ctx.beginPath();
-  ctx.moveTo(-s * 1.15, 0);
-  ctx.lineTo(s * 1.15, 0);
-  ctx.lineTo(s * 0.85, s * 0.36);
-  ctx.lineTo(-s * 0.85, s * 0.36);
-  ctx.closePath();
-  ctx.fill();
-
-  // Mast + sails
-  ctx.fillRect(-3, -s * 1.45, 6, s * 1.45);
-  ctx.fillStyle = pal.orb;
-  ctx.globalAlpha = 0.9;
-  ctx.beginPath();
-  ctx.moveTo(4, -s * 1.38);
-  ctx.lineTo(s * 0.82, -s * 0.12);
-  ctx.lineTo(4, -s * 0.12);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.globalAlpha = 0.72;
-  ctx.beginPath();
-  ctx.moveTo(-4, -s * 1.15);
-  ctx.lineTo(-s * 0.65, -s * 0.12);
-  ctx.lineTo(-4, -s * 0.12);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.globalAlpha = 1;
-  ctx.restore();
-}
-
-function drawCoffeeSubject(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  pal: Palette,
-  time: number,
-): void {
-  const cx = w * 0.5;
-  const cy = h * 0.64;
-  const s = Math.min(w, h) * 0.16;
-
-  // Steam ribbons
-  ctx.strokeStyle = pal.orb;
-  ctx.lineCap = 'round';
-  for (let i = -1; i <= 1; i += 1) {
-    ctx.globalAlpha = 0.35;
-    ctx.lineWidth = s * 0.08;
-    ctx.beginPath();
-    const sx = cx + i * s * 0.38;
-    const base = cy - s * 0.78;
-    ctx.moveTo(sx, base);
-    ctx.bezierCurveTo(
-      sx + Math.sin(time * 2 + i) * s * 0.25,
-      base - s * 0.45,
-      sx - Math.cos(time * 1.8 + i) * s * 0.25,
-      base - s * 0.95,
-      sx + Math.sin(time * 1.4 + i) * s * 0.2,
-      base - s * 1.45,
-    );
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-
-  // Saucer
-  ctx.fillStyle = pal.nearSil;
-  ctx.beginPath();
-  ctx.ellipse(cx, cy + s * 0.52, s * 1.25, s * 0.22, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Handle
-  ctx.strokeStyle = pal.orb;
-  ctx.lineWidth = s * 0.16;
-  ctx.beginPath();
-  ctx.arc(cx + s * 0.72, cy - s * 0.08, s * 0.3, -Math.PI * 0.5, Math.PI * 0.5);
-  ctx.stroke();
-
-  // Cup
-  ctx.fillStyle = pal.orb;
-  ctx.beginPath();
-  ctx.moveTo(cx - s * 0.72, cy - s * 0.6);
-  ctx.lineTo(cx + s * 0.72, cy - s * 0.6);
-  ctx.quadraticCurveTo(cx + s * 0.66, cy + s * 0.45, cx, cy + s * 0.48);
-  ctx.quadraticCurveTo(cx - s * 0.66, cy + s * 0.45, cx - s * 0.72, cy - s * 0.6);
-  ctx.fill();
-}
-
-function drawHeartSubject(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  pal: Palette,
-  time: number,
-): void {
-  const cx = w * 0.5;
-  const cy = h * 0.48;
-  const s = Math.min(w, h) * 0.2 * (1 + Math.sin(time * 2.4) * 0.045);
-
-  const glow = ctx.createRadialGradient(cx, cy, s * 0.1, cx, cy, s * 2.4);
-  glow.addColorStop(0, pal.orbGlow);
-  glow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(cx, cy, s * 2.4, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.save();
-  ctx.translate(cx, cy - s * 0.25);
-  ctx.fillStyle = pal.accent;
-  ctx.beginPath();
-  ctx.moveTo(0, s * 1.15);
-  ctx.bezierCurveTo(-s * 1.65, s * 0.15, -s * 1.3, -s * 1.05, 0, -s * 0.22);
-  ctx.bezierCurveTo(s * 1.3, -s * 1.05, s * 1.65, s * 0.15, 0, s * 1.15);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawCampSubject(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  horizonY: number,
-  pal: Palette,
-  time: number,
-): void {
-  const groundY = horizonY + 80;
-  ctx.fillStyle = pal.nearSil;
-  ctx.fillRect(0, groundY, w, 400);
-
-  // Glowing tent
-  const tx = w * 0.34;
-  const ts = Math.min(w, horizonY) * 0.22;
-  ctx.fillStyle = pal.midHill;
-  ctx.beginPath();
-  ctx.moveTo(tx - ts, groundY + 8);
-  ctx.lineTo(tx, groundY - ts * 1.05);
-  ctx.lineTo(tx + ts, groundY + 8);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = '#FFBE6B';
-  ctx.globalAlpha = 0.8 + Math.sin(time * 3.1) * 0.1;
-  ctx.beginPath();
-  ctx.moveTo(tx - ts * 0.3, groundY + 8);
-  ctx.lineTo(tx, groundY - ts * 0.58);
-  ctx.lineTo(tx + ts * 0.3, groundY + 8);
-  ctx.closePath();
-  ctx.fill();
-  ctx.globalAlpha = 1;
-
-  // Campfire glow
-  const fx = w * 0.62;
-  const fy = groundY + 6;
-  const fg = ctx.createRadialGradient(fx, fy - 18, 4, fx, fy - 18, ts * 1.5);
-  fg.addColorStop(0, 'rgba(255, 196, 84, 0.72)');
-  fg.addColorStop(1, 'rgba(255, 110, 40, 0)');
-  ctx.fillStyle = fg;
-  ctx.beginPath();
-  ctx.arc(fx, fy - 18, ts * 1.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Flame tongues
-  for (let i = -1; i <= 1; i += 1) {
-    ctx.fillStyle = i === 0 ? '#FFF0A8' : '#FF7E2E';
-    const fh = (i === 0 ? 48 : 34) + Math.sin(time * 9 + i * 2) * 8;
-    ctx.beginPath();
-    ctx.moveTo(fx - 14 + i * 10, fy);
-    ctx.quadraticCurveTo(fx + i * 14, fy - fh, fx + i * 6, fy - fh * 1.15);
-    ctx.quadraticCurveTo(fx + 14 + i * 10, fy - fh * 0.4, fx + 14 + i * 10, fy);
-    ctx.fill();
-  }
-}
-
-function drawSunflowerField(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  horizonY: number,
-  time: number,
-): void {
-  const count = 9;
-  for (let i = 0; i < count; i += 1) {
-    const x = ((i + 0.5) / count) * w;
-    const scale = 0.75 + (i % 3) * 0.2;
-    const sway = Math.sin(time * 1.4 + i * 0.9) * 10 * scale;
-    const stemTopY = horizonY + 12 + (i % 2) * 28;
-    const r = 28 * scale;
-
-    ctx.strokeStyle = '#1E4620';
-    ctx.lineWidth = 7 * scale;
-    ctx.beginPath();
-    ctx.moveTo(x, h);
-    ctx.quadraticCurveTo(x + sway * 0.5, (stemTopY + h) / 2, x + sway, stemTopY);
-    ctx.stroke();
-
-    // Petals
-    ctx.save();
-    ctx.translate(x + sway, stemTopY);
-    ctx.rotate(sway * 0.01);
-    ctx.fillStyle = '#FACC15';
-    for (let p = 0; p < 12; p += 1) {
-      const a = (Math.PI * 2 * p) / 12;
+      break;
+    case 'polygon': {
+      const sides = 6;
+      const r = Math.min(sw, sh) / 2;
       ctx.beginPath();
-      ctx.ellipse(
-        Math.cos(a) * r * 0.95,
-        Math.sin(a) * r * 0.95,
-        r * 0.42,
-        r * 0.18,
-        a,
-        0,
-        Math.PI * 2,
-      );
+      for (let i = 0; i < sides; i += 1) {
+        const a = (Math.PI * 2 * i) / sides - Math.PI / 2;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
       ctx.fill();
+      break;
     }
-    ctx.fillStyle = '#4A2511';
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    case 'star': {
+      const outer = Math.min(sw, sh) / 2;
+      const inner = outer * 0.42;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i += 1) {
+        const a = (Math.PI * i) / 5 - Math.PI / 2;
+        const rad = i % 2 === 0 ? outer : inner;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'ring':
+      ctx.lineWidth = Math.max(2, Math.min(sw, sh) * 0.08);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, sw / 2, sh / 2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'rays': {
+      const rayCount = 12;
+      const rad = Math.max(sw, sh) / 2;
+      ctx.lineWidth = Math.max(2, rad * 0.035);
+      for (let i = 0; i < rayCount; i += 1) {
+        const a = (Math.PI * 2 * i) / rayCount + time * 0.1;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * rad * 0.15, Math.sin(a) * rad * 0.15);
+        ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'cloud':
+      for (let c = -1; c <= 1; c += 1) {
+        ctx.beginPath();
+        ctx.ellipse(c * sw * 0.24, Math.abs(c) * sh * 0.14, sw * (0.34 - Math.abs(c) * 0.07), sh * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    case 'pine':
+      for (let tier = 0; tier < 3; tier += 1) {
+        const ty = sh * 0.22 - tier * sh * 0.26;
+        const tw = sw * (0.55 - tier * 0.11);
+        const th = sh * (0.48 - tier * 0.07);
+        ctx.beginPath();
+        ctx.moveTo(0, ty - th);
+        ctx.lineTo(-tw, ty + th * 0.28);
+        ctx.lineTo(tw, ty + th * 0.28);
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+    case 'wave': {
+      ctx.beginPath();
+      const segs = 28;
+      for (let i = 0; i <= segs; i += 1) {
+        const px = -sw / 2 + (i / segs) * sw;
+        const py =
+          Math.sin(i * 0.45 + idx * 1.3 + time * 0.8) * sh * 0.28 +
+          Math.cos(i * 0.22 - idx) * sh * 0.14;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.lineTo(sw / 2, h);
+      ctx.lineTo(-sw / 2, h);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
   }
+
+  ctx.restore();
 }
 
-function drawCarSilhouette(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  horizonY: number,
-  pal: Palette,
-  time: number,
-): void {
-  const roadY = horizonY + 56;
-  ctx.fillStyle = pal.nearSil;
-  ctx.fillRect(0, roadY - 8, w, 400);
-
-  // Moving dashed center line
-  ctx.fillStyle = pal.accent;
-  ctx.globalAlpha = 0.65;
-  const dashOffset = (time * 180) % 120;
-  for (let x = -120; x < w + 120; x += 120) {
-    ctx.fillRect(x - dashOffset, roadY + 26, 56, 5);
-  }
-  ctx.globalAlpha = 1;
-
-  const cx = w * 0.5;
-  const cy = roadY + 4;
-  const s = Math.min(w, horizonY) * 0.22;
-
-  // Headlight glow beam
-  const beam = ctx.createLinearGradient(cx + s * 0.9, cy, cx + s * 2.8, cy);
-  beam.addColorStop(0, pal.orbGlow);
-  beam.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = beam;
-  ctx.beginPath();
-  ctx.moveTo(cx + s * 0.95, cy - s * 0.14);
-  ctx.lineTo(cx + s * 2.8, cy - s * 0.42);
-  ctx.lineTo(cx + s * 2.8, cy + s * 0.28);
-  ctx.lineTo(cx + s * 0.95, cy);
-  ctx.closePath();
-  ctx.fill();
-
-  // Body
-  ctx.fillStyle = '#09090D';
-  ctx.beginPath();
-  ctx.moveTo(cx - s * 1.15, cy);
-  ctx.lineTo(cx - s * 1.05, cy - s * 0.28);
-  ctx.quadraticCurveTo(cx - s * 0.5, cy - s * 0.62, cx + s * 0.15, cy - s * 0.58);
-  ctx.lineTo(cx + s * 0.62, cy - s * 0.26);
-  ctx.lineTo(cx + s * 1.1, cy - s * 0.16);
-  ctx.lineTo(cx + s * 1.12, cy + s * 0.08);
-  ctx.lineTo(cx - s * 1.15, cy + s * 0.08);
-  ctx.closePath();
-  ctx.fill();
-
-  // Wheels
-  ctx.fillStyle = '#18181B';
-  for (const wx of [cx - s * 0.64, cx + s * 0.64]) {
-    ctx.beginPath();
-    ctx.arc(wx, cy + s * 0.1, s * 0.22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = pal.accent;
-    ctx.beginPath();
-    ctx.arc(wx, cy + s * 0.1, s * 0.09, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#18181B';
-  }
-}
-
-export function renderSceneFrame(
+export function renderPlanFrame(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  spec: SceneSpec,
+  plan: ScenePlan,
   time: number,
   grainCanvas?: HTMLCanvasElement,
 ): void {
-  const pal = PALETTES[spec.mood];
-  const rand = mulberry32(spec.seed);
-  const horizonY = h * (spec.subject === 'logo' || spec.subject === 'space' ? 0.85 : 0.6);
+  const rand = mulberry32(plan.seed);
+  const horizonY = h * plan.horizonY;
 
-  // 1. Sky gradient
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
-  skyGrad.addColorStop(0, pal.sky[0]);
-  skyGrad.addColorStop(0.58, pal.sky[1]);
-  skyGrad.addColorStop(1, pal.sky[2]);
+  // Sky / backdrop gradient
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+  skyGrad.addColorStop(0, plan.skyColors[0]);
+  skyGrad.addColorStop(0.55, plan.skyColors[1]);
+  skyGrad.addColorStop(1, plan.skyColors[2]);
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // 2. Stars
-  if (spec.hasStars) {
-    const starCount = Math.floor((w * h) / 6800);
-    for (let i = 0; i < starCount; i += 1) {
+  // Aurora ribbons
+  if (plan.weather === 'aurora') {
+    ctx.save();
+    for (let r = 0; r < 3; r += 1) {
+      const grad = ctx.createLinearGradient(0, h * 0.05, w, h * 0.45);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.5, r % 2 === 0 ? 'rgba(52,211,153,0.34)' : 'rgba(56,189,248,0.28)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      const baseY = h * (0.18 + r * 0.08);
+      for (let x = 0; x <= w; x += w / 24) {
+        const y = baseY + Math.sin(x * 0.008 + time * (0.8 + r * 0.25) + r) * h * 0.06;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, baseY + h * 0.16);
+      ctx.lineTo(0, baseY + h * 0.16);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Stars / background particles
+  if (plan.weather === 'stars' || plan.weather === 'meteors' || plan.weather === 'aurora') {
+    const count = Math.floor((w * h) / 7200);
+    for (let i = 0; i < count; i += 1) {
       const sx = rand() * w;
-      const sy = rand() * horizonY * 0.92;
+      const sy = rand() * horizonY * 0.96;
       const sr = 0.7 + rand() * 1.9;
-      const twinkle = 0.4 + 0.6 * Math.abs(Math.sin(time * (1.2 + rand() * 2) + i));
-      ctx.fillStyle = pal.particle;
-      ctx.globalAlpha = twinkle * 0.85;
+      ctx.fillStyle = plan.particleColor;
+      ctx.globalAlpha = 0.35 + 0.6 * Math.abs(Math.sin(time * (1 + rand() * 2) + i));
       ctx.beginPath();
       ctx.arc(sx, sy, sr, 0, Math.PI * 2);
       ctx.fill();
@@ -971,188 +584,143 @@ export function renderSceneFrame(
     ctx.globalAlpha = 1;
   }
 
-  // 3. Shooting meteors
-  if (spec.hasMeteors) {
+  // Sun / Moon / Key light orb
+  if (plan.orb.enabled) {
+    const ox = w * plan.orb.x;
+    const oy = h * plan.orb.y;
+    const or = Math.min(w, h) * plan.orb.r;
+    const halo = ctx.createRadialGradient(ox, oy, or * 0.15, ox, oy, or * 4.2);
+    halo.addColorStop(0, plan.orb.glowColor);
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save();
+    ctx.globalAlpha = 0.62;
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(ox, oy, or * 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = plan.orb.color;
+    ctx.beginPath();
+    ctx.arc(ox, oy, or, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Back shapes
+  plan.shapes.forEach((s, idx) => {
+    if (s.layer === 'back') drawShape(ctx, s, w, h, time, idx);
+  });
+
+  // Water reflection plane
+  if (plan.water.enabled) {
+    const wg = ctx.createLinearGradient(0, horizonY, 0, h);
+    wg.addColorStop(0, plan.water.topColor);
+    wg.addColorStop(1, plan.water.bottomColor);
+    ctx.fillStyle = wg;
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+
+    ctx.fillStyle = plan.water.reflectionColor;
+    const rows = 26;
+    const ox = w * plan.orb.x;
+    const or = Math.min(w, h) * plan.orb.r;
+    for (let r = 0; r < rows; r += 1) {
+      const t = r / rows;
+      const ry = horizonY + 6 + t * (h - horizonY - 12);
+      const rw = or * (1.2 + t * 2.5) * (0.85 + Math.sin(time * 2 + r) * 0.18);
+      const rx = ox + Math.sin(time * 1.4 + r * 0.9) * (10 + t * 20);
+      ctx.globalAlpha = (1 - t * 0.65) * 0.48;
+      ctx.fillRect(rx - rw / 2, ry, rw, 2 + t * 3.5);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Mid & Front shapes
+  plan.shapes.forEach((s, idx) => {
+    if (s.layer === 'mid') drawShape(ctx, s, w, h, time, idx);
+  });
+  plan.shapes.forEach((s, idx) => {
+    if (s.layer === 'front') drawShape(ctx, s, w, h, time, idx);
+  });
+
+  // Foreground animated weather
+  if (plan.weather === 'snow') {
+    ctx.fillStyle = plan.particleColor;
+    for (let i = 0; i < 85; i += 1) {
+      const sx = (rand() * w + Math.sin(time * 1.1 + i) * 28 + w) % w;
+      const sy = (rand() * h + time * (32 + rand() * 48)) % h;
+      const sr = 1.4 + rand() * 2.8;
+      ctx.globalAlpha = 0.42 + rand() * 0.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else if (plan.weather === 'rain') {
+    ctx.strokeStyle = plan.particleColor;
+    ctx.lineWidth = 1.4;
+    ctx.globalAlpha = 0.36;
+    for (let i = 0; i < 110; i += 1) {
+      const rx = (rand() * w + time * 150) % w;
+      const ry = (rand() * h + time * 720) % h;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx + 8, ry + 26);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  } else if (plan.weather === 'meteors') {
     for (let i = 0; i < 3; i += 1) {
-      const cycle = ((time * 0.45 + i * 0.37) % 1);
-      const mx = w * (0.2 + i * 0.28) + cycle * w * 0.26;
-      const my = h * 0.08 + cycle * h * 0.3;
-      const grad = ctx.createLinearGradient(mx, my, mx - 90, my - 52);
-      grad.addColorStop(0, 'rgba(255,255,255,0.92)');
-      grad.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.strokeStyle = grad;
+      const cycle = (time * 0.42 + i * 0.34) % 1;
+      const mx = w * (0.15 + i * 0.28) + cycle * w * 0.3;
+      const my = h * 0.06 + cycle * h * 0.34;
+      const g = ctx.createLinearGradient(mx, my, mx - 95, my - 56);
+      g.addColorStop(0, plan.particleColor);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.strokeStyle = g;
       ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(mx, my);
-      ctx.lineTo(mx - 90, my - 52);
+      ctx.lineTo(mx - 95, my - 56);
       ctx.stroke();
     }
-  }
-
-  // 4. Logo or Space bypass standard landscape layers for crisp composition
-  if (spec.subject === 'logo') {
-    drawLogoEmblem(ctx, w, h, pal, spec, time);
-  } else if (spec.subject === 'space') {
-    drawSpaceSubject(ctx, w, h, pal, time);
-  } else {
-    // Sun / Moon orb + atmospheric glow
-    const orbX = w * (spec.subject === 'cat' ? 0.5 : 0.35 + (rand() * 0.32));
-    const orbY = horizonY * (spec.mood === 'sunset' ? 0.8 : 0.44);
-    const orbR = Math.min(w, h) * 0.085;
-
-    const orbGlow = ctx.createRadialGradient(orbX, orbY, orbR * 0.2, orbX, orbY, orbR * 4.4);
-    orbGlow.addColorStop(0, pal.orbGlow);
-    orbGlow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = orbGlow;
-    ctx.beginPath();
-    ctx.arc(orbX, orbY, orbR * 4.4, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = pal.orb;
-    ctx.beginPath();
-    ctx.arc(orbX, orbY, orbR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Rainbow arch
-    if (spec.hasRainbow) {
-      const colors = ['#EF4444', '#F97316', '#EAB308', '#22C55E', '#3B82F6', '#8B5CF6'];
-      ctx.globalAlpha = 0.28;
-      colors.forEach((c, idx) => {
-        ctx.strokeStyle = c;
-        ctx.lineWidth = 14;
+  } else if (plan.weather === 'fireflies' || plan.weather === 'embers' || plan.weather === 'petals' || plan.weather === 'bubbles') {
+    const count = plan.weather === 'bubbles' ? 28 : 34;
+    for (let i = 0; i < count; i += 1) {
+      const px = (rand() * w + Math.sin(time * 0.8 + i) * 26 + w) % w;
+      const dir = plan.weather === 'petals' ? 1 : -1;
+      const py = (rand() * h + dir * time * (18 + rand() * 32) + h * 10) % h;
+      const pr = plan.weather === 'bubbles' ? 6 + rand() * 14 : 2 + rand() * 4.5;
+      ctx.globalAlpha = plan.weather === 'bubbles' ? 0.32 : 0.35 + 0.5 * Math.abs(Math.sin(time * 2 + i));
+      if (plan.weather === 'bubbles') {
+        ctx.strokeStyle = plan.particleColor;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(w * 0.5, horizonY + 12, Math.min(w, h) * 0.46 - idx * 14, Math.PI, 0);
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
         ctx.stroke();
-      });
-      ctx.globalAlpha = 1;
-    }
-
-    // Soft clouds
-    ctx.fillStyle = pal.cloud;
-    for (let i = 0; i < 6; i += 1) {
-      const cw = w * (0.22 + rand() * 0.16);
-      const ch = 22 + rand() * 24;
-      const cx = ((rand() * w + time * (8 + i * 2)) % (w + cw * 2)) - cw;
-      const cy = horizonY * (0.16 + rand() * 0.46);
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, cw, ch, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Birds
-    if (spec.hasBirds) {
-      ctx.strokeStyle = pal.nearSil;
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
-      for (let i = 0; i < 6; i += 1) {
-        const bx = ((rand() * w + time * (18 + i * 4)) % (w + 60)) - 30;
-        const by = horizonY * (0.2 + rand() * 0.36) + Math.sin(time * 2 + i) * 5;
-        const flap = Math.sin(time * 6 + i * 1.4) * 6;
+      } else {
+        ctx.fillStyle = plan.particleColor;
         ctx.beginPath();
-        ctx.moveTo(bx - 12, by + flap);
-        ctx.quadraticCurveTo(bx - 5, by - 5, bx, by);
-        ctx.quadraticCurveTo(bx + 5, by - 5, bx + 12, by + flap);
-        ctx.stroke();
+        ctx.ellipse(px, py, pr, plan.weather === 'petals' ? pr * 0.6 : pr, time + i, 0, Math.PI * 2);
+        ctx.fill();
       }
-    }
-
-    // Mountains / City
-    if (spec.hasMountains) {
-      drawMountainLayer(ctx, w, horizonY + 8, h * 0.18, 0.42, spec.seed * 0.01, pal.farHill);
-      drawMountainLayer(ctx, w, horizonY + 18, h * 0.11, 0.65, spec.seed * 0.02 + 2, pal.midHill);
-    }
-
-    if (spec.subject === 'city' || spec.isIstanbul) {
-      drawCitySkyline(ctx, w, horizonY + 10, pal, rand, spec.isIstanbul, time);
-    }
-
-    // Water with shimmering reflections
-    if (spec.hasWater) {
-      const wg = ctx.createLinearGradient(0, horizonY, 0, h);
-      wg.addColorStop(0, pal.waterTop);
-      wg.addColorStop(1, pal.waterBot);
-      ctx.fillStyle = wg;
-      ctx.fillRect(0, horizonY, w, h - horizonY);
-
-      ctx.fillStyle = pal.reflection;
-      const rows = 26;
-      for (let r = 0; r < rows; r += 1) {
-        const t = r / rows;
-        const ry = horizonY + 8 + t * (h - horizonY - 12);
-        const rw = orbR * (1.2 + t * 2.4) * (0.85 + Math.sin(time * 2.2 + r * 0.9) * 0.18);
-        const rx = orbX + Math.sin(time * 1.6 + r * 1.1) * (8 + t * 20);
-        ctx.globalAlpha = (1 - t * 0.65) * 0.48;
-        ctx.fillRect(rx - rw / 2, ry, rw, 2.5 + t * 3.5);
-      }
-      ctx.globalAlpha = 1;
-    } else {
-      ctx.fillStyle = pal.midHill;
-      ctx.fillRect(0, horizonY, w, h - horizonY);
-    }
-
-    // Forest silhouettes
-    if (spec.hasForest) {
-      const trees = Math.floor(w / 48);
-      for (let i = 0; i < trees; i += 1) {
-        const tx = (i / trees) * w + (rand() - 0.5) * 28;
-        const th = 72 + rand() * 88;
-        const sway = Math.sin(time * 1.4 + i) * 3;
-        drawPineTree(ctx, tx, horizonY + 86, th, pal.nearSil, sway);
-      }
-    }
-
-    // Subject foreground overlay
-    if (spec.subject === 'cat') drawCatSilhouette(ctx, w, horizonY, pal, time);
-    else if (spec.subject === 'boat') drawBoat(ctx, w, horizonY, pal, time);
-    else if (spec.subject === 'coffee') drawCoffeeSubject(ctx, w, h, pal, time);
-    else if (spec.subject === 'heart') drawHeartSubject(ctx, w, h, pal, time);
-    else if (spec.subject === 'camp') drawCampSubject(ctx, w, horizonY, pal, time);
-    else if (spec.subject === 'car') drawCarSilhouette(ctx, w, horizonY, pal, time);
-    else if (spec.subject === 'flower') drawSunflowerField(ctx, w, h, horizonY, time);
-  }
-
-  // 5. Weather particles (snow / rain / floating fireflies)
-  if (spec.hasSnow) {
-    ctx.fillStyle = '#FFFFFF';
-    for (let i = 0; i < 90; i += 1) {
-      const sx = (rand() * w + Math.sin(time * 1.2 + i) * 24 + w) % w;
-      const sy = (rand() * h + time * (32 + rand() * 44)) % h;
-      const sr = 1.2 + rand() * 2.8;
-      ctx.globalAlpha = 0.45 + rand() * 0.45;
-      ctx.beginPath();
-      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  } else if (spec.hasRain) {
-    ctx.strokeStyle = pal.particle;
-    ctx.lineWidth = 1.4;
-    ctx.globalAlpha = 0.34;
-    for (let i = 0; i < 110; i += 1) {
-      const rx = (rand() * w + time * 140) % w;
-      const ry = (rand() * h + time * 680) % h;
-      ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.lineTo(rx + 8, ry + 24);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-  } else if (spec.subject === 'camp' || spec.mood === 'neon' || spec.mood === 'sunset') {
-    // Warm floating bokeh / embers
-    ctx.fillStyle = pal.particle;
-    for (let i = 0; i < 24; i += 1) {
-      const px = (rand() * w + Math.sin(time * 0.9 + i) * 18 + w) % w;
-      const py = (rand() * h - time * (16 + rand() * 22) + h * 10) % h;
-      const pr = 1.6 + rand() * 2.8;
-      ctx.globalAlpha = 0.25 + 0.4 * Math.abs(Math.sin(time * 2 + i));
-      ctx.beginPath();
-      ctx.arc(px, py, pr, 0, Math.PI * 2);
-      ctx.fill();
     }
     ctx.globalAlpha = 1;
   }
 
-  // 6. Subtle film grain & vignette polish
+  // Optional label typography
+  if (plan.label) {
+    ctx.save();
+    ctx.fillStyle = plan.orb.color;
+    ctx.font = `700 ${Math.round(Math.min(w, h) * 0.055)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 14;
+    ctx.fillText(plan.label, w / 2, h * 0.86);
+    ctx.restore();
+  }
+
+  // Film grain & gentle vignette
   if (grainCanvas) {
     const pattern = ctx.createPattern(grainCanvas, 'repeat');
     if (pattern) {
@@ -1160,17 +728,16 @@ export function renderSceneFrame(
       ctx.fillRect(0, 0, w, h);
     }
   }
-
   const vig = ctx.createRadialGradient(
     w / 2,
     h / 2,
-    Math.min(w, h) * 0.36,
+    Math.min(w, h) * 0.38,
     w / 2,
     h / 2,
     Math.max(w, h) * 0.72,
   );
   vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(0,0,0,0.42)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.34)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, w, h);
 }
@@ -1180,15 +747,16 @@ export async function generateFreeImage(
   aspectRatio: ImageAspectRatio = '1:1',
 ): Promise<{ url: string; mimeType: string; filename: string; text: string }> {
   const { width, height } = getImageDimensions(aspectRatio);
+  const plan = await fetchScenePlan(prompt);
+
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Tarayıcı çizim alanı başlatılamadı.');
 
-  const spec = parseScenePrompt(prompt);
   const grain = createGrainCanvas();
-  renderSceneFrame(ctx, width, height, spec, 1.2, grain);
+  renderPlanFrame(ctx, width, height, plan, 1.2, grain);
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) throw new Error('Görsel dosyası oluşturulamadı.');
@@ -1198,6 +766,6 @@ export async function generateFreeImage(
     url,
     mimeType: 'image/png',
     filename: `guddusi-gorsel-${Date.now()}.png`,
-    text: `“${prompt}” için ücretsiz görselini hazırladım abi!`,
+    text: `“${prompt}” için özgün görselini hazırladım! (${plan.caption})`,
   };
 }

@@ -106,16 +106,61 @@ function cleanTextForSpeech(raw: string): string {
     .trim();
 }
 
+function splitSpeechChunks(text: string): string[] {
+  const MAX_CHUNK = 140;
+  const sentences = text
+    .split(/(?<=[.!?…])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const chunks: string[] = [];
+  for (const sentence of sentences) {
+    if (sentence.length <= MAX_CHUNK) {
+      chunks.push(sentence);
+      continue;
+    }
+    const subParts = sentence.split(/(?<=[,;:])\s+/);
+    let current = '';
+    for (const part of subParts) {
+      if (!part) continue;
+      if (current && current.length + 1 + part.length > MAX_CHUNK) {
+        chunks.push(current);
+        current = part;
+      } else {
+        current = current ? `${current} ${part}` : part;
+      }
+    }
+    if (current) chunks.push(current);
+  }
+  return chunks.length ? chunks : [text];
+}
+
 function pickTurkishVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
   const trExact = voices.filter((v) => v.lang.toLowerCase() === 'tr-tr');
   const trAny = voices.filter((v) => v.lang.toLowerCase().startsWith('tr'));
   const pool = trExact.length ? trExact : trAny;
   if (!pool.length) return null;
+  // Strictly prefer localService voices for near-zero synthesis latency
+  const localPool = pool.filter((v) => v.localService);
+  if (localPool.length) {
+    return (
+      localPool.find((v) => /yelda|emre|tolga|filiz|natural/i.test(v.name)) ??
+      localPool[0]
+    );
+  }
   return (
     pool.find((v) => /natural|google|yelda|emre|tolga/i.test(v.name)) ??
-    pool.find((v) => v.localService) ??
     pool[0]
   );
+}
+
+function getVoicePitchOffset(voice: VoiceName): number {
+  const deep = new Set<VoiceName>(['Charon', 'Algenib', 'Orus', 'Gacrux', 'Alnilam', 'Enceladus']);
+  const bright = new Set<VoiceName>(['Zephyr', 'Leda', 'Autonoe', 'Laomedeia', 'Pulcherrima', 'Sadachbia']);
+  const soft = new Set<VoiceName>(['Kore', 'Aoede', 'Despina', 'Vindemiatrix', 'Achernar', 'Callirrhoe']);
+  if (deep.has(voice)) return -0.18;
+  if (bright.has(voice)) return 0.16;
+  if (soft.has(voice)) return 0.08;
+  return 0;
 }
 
 interface UseSpeechOptions {
@@ -173,6 +218,10 @@ export function useSpeech({
   const autoListenTimerRef = useRef<number | null>(null);
   const silenceFinalizeTimerRef = useRef<number | null>(null);
   const speakSessionRef = useRef(0);
+  const listenSessionRef = useRef(0);
+  const isListeningRef = useRef(false);
+  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const speechWatchdogRef = useRef<number | null>(null);
   const pendingAutoplayRef = useRef<{ text: string; messageId?: string } | null>(null);
 
   const micSupported = typeof window !== 'undefined' && getSpeechRecognitionCtor() !== null;
@@ -206,7 +255,7 @@ export function useSpeech({
     personaNameRef.current = personaName;
   }, [personaName]);
 
-  // Preload fallback Turkish browser voice
+  // Preload Turkish browser voice and always refresh when voices finish loading
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const syncVoices = () => {
@@ -216,7 +265,9 @@ export function useSpeech({
     window.speechSynthesis.addEventListener('voiceschanged', syncVoices);
     return () => {
       window.speechSynthesis.removeEventListener('voiceschanged', syncVoices);
-      window.speechSynthesis.cancel();
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
     };
   }, []);
 
@@ -234,10 +285,16 @@ export function useSpeech({
     }
   }, []);
 
-  const stopSpeaking = useCallback(() => {
+  const stopSpeaking = useCallback((): boolean => {
     speakSessionRef.current += 1;
     pendingAutoplayRef.current = null;
     clearAutoListenTimer();
+
+    if (speechWatchdogRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(speechWatchdogRef.current);
+      speechWatchdogRef.current = null;
+    }
+    activeUtteranceRef.current = null;
 
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -254,9 +311,14 @@ export function useSpeech({
       audioRef.current = null;
     }
 
+    let didCancelSynth = false;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
-        window.speechSynthesis.cancel();
+        const synth = window.speechSynthesis;
+        if (synth.speaking || synth.pending) {
+          synth.cancel();
+          didCancelSynth = true;
+        }
       } catch {
         // ignore cancel errors
       }
@@ -264,6 +326,7 @@ export function useSpeech({
 
     setIsLoadingSpeech(false);
     setSpeakingId(null);
+    return didCancelSynth;
   }, [clearAutoListenTimer]);
 
   // Cleanup on unmount
@@ -307,7 +370,11 @@ export function useSpeech({
       mySession: number,
       rate: number,
       style: SpeechStyle,
+      voice: VoiceName,
       onFinished?: () => void,
+      queueIfBlocked = false,
+      rawTextForRetry?: string,
+      didJustCancel = false,
     ) => {
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
         if (speakSessionRef.current === mySession) {
@@ -319,53 +386,179 @@ export function useSpeech({
       }
 
       try {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(cleaned);
-        utterance.lang = 'tr-TR';
+        const synth = window.speechSynthesis;
+        if (synth.paused) {
+          synth.resume();
+        }
+        trVoiceRef.current = pickTurkishVoice(synth.getVoices());
+
+        const pitchOffset = getVoicePitchOffset(voice);
+        let computedRate: number;
+        let computedPitch: number;
+        let computedVolume = 1.0;
 
         if (style === 'kalin') {
-          utterance.rate = Math.max(0.75, Math.min(1.0, rate * 0.88));
-          utterance.pitch = 0.52;
-          utterance.volume = 1.0;
+          computedRate = Math.min(1.3, Math.max(0.84, rate * 0.92));
+          computedPitch = 0.52;
         } else if (style === 'fisilti') {
-          utterance.rate = Math.max(0.82, Math.min(1.05, rate * 0.92));
-          utterance.pitch = 0.9;
-          utterance.volume = 0.35;
+          computedRate = Math.min(1.4, Math.max(0.88, rate * 0.96));
+          computedPitch = Math.max(0.65, 0.92 + pitchOffset * 0.5);
+          computedVolume = 0.72;
+        } else if (style === 'enerjik' || style === 'neseli') {
+          computedRate = Math.min(1.85, Math.max(0.95, rate * 1.08));
+          computedPitch = Math.min(1.35, 1.08 + pitchOffset * 0.6);
+        } else if (style === 'sakin' || style === 'derin') {
+          computedRate = Math.min(1.7, Math.max(0.88, rate * 0.96));
+          computedPitch = Math.max(0.62, 0.9 + pitchOffset * 0.7);
         } else {
-          utterance.rate = Math.min(1.25, Math.max(0.85, rate));
-          utterance.pitch = 1.0;
-          utterance.volume = 1.0;
+          computedRate = Math.min(1.85, Math.max(0.92, rate * 1.02));
+          computedPitch = Math.max(0.65, Math.min(1.32, 1.0 + pitchOffset));
         }
 
-        if (!trVoiceRef.current) {
-          trVoiceRef.current = pickTurkishVoice(window.speechSynthesis.getVoices());
-        }
-        if (trVoiceRef.current) {
-          utterance.voice = trVoiceRef.current;
-        }
+        const chunks = splitSpeechChunks(cleaned);
+        setIsLoadingSpeech(false);
 
-        utterance.onstart = () => {
-          if (speakSessionRef.current === mySession) {
-            setIsLoadingSpeech(false);
-            setSpeakingId(activeId);
+        let index = 0;
+        let retriedWithoutVoice = false;
+
+        const clearWatchdog = () => {
+          if (speechWatchdogRef.current !== null) {
+            window.clearTimeout(speechWatchdogRef.current);
+            speechWatchdogRef.current = null;
           }
         };
-        utterance.onend = () => {
-          if (speakSessionRef.current === mySession) {
+
+        const speakChunk = (chunkText: string, forceDefaultVoice = false) => {
+          if (speakSessionRef.current !== mySession) return;
+          clearWatchdog();
+
+          const utterance = new SpeechSynthesisUtterance(chunkText);
+          // Strong ref prevents Chromium GC from silencing speech mid-utterance
+          activeUtteranceRef.current = utterance;
+          utterance.lang = 'tr-TR';
+          utterance.rate = computedRate;
+          utterance.pitch = computedPitch;
+          utterance.volume = computedVolume;
+          if (!forceDefaultVoice && trVoiceRef.current) {
+            utterance.voice = trVoiceRef.current;
+          }
+
+          let started = false;
+          utterance.onstart = () => {
+            started = true;
+            clearWatchdog();
+            if (speakSessionRef.current === mySession) {
+              setIsLoadingSpeech(false);
+              setSpeakingId(activeId);
+            }
+          };
+          utterance.onend = () => {
+            clearWatchdog();
+            if (activeUtteranceRef.current === utterance) {
+              activeUtteranceRef.current = null;
+            }
+            if (speakSessionRef.current === mySession) {
+              speakNextChunk();
+            }
+          };
+          utterance.onerror = (event) => {
+            clearWatchdog();
+            if (activeUtteranceRef.current === utterance) {
+              activeUtteranceRef.current = null;
+            }
+            if (speakSessionRef.current !== mySession) return;
+            const errCode = (event as SpeechSynthesisErrorEvent).error;
+            if (errCode === 'not-allowed' && queueIfBlocked) {
+              pendingAutoplayRef.current = {
+                text: rawTextForRetry ?? cleaned,
+                messageId: activeId,
+              };
+              setIsLoadingSpeech(false);
+              setSpeakingId(null);
+              return;
+            }
+            if (
+              !forceDefaultVoice &&
+              !retriedWithoutVoice &&
+              errCode !== 'canceled' &&
+              errCode !== 'interrupted'
+            ) {
+              retriedWithoutVoice = true;
+              if (synth.paused) synth.resume();
+              speakChunk(chunkText, true);
+              return;
+            }
+            if (errCode === 'not-allowed') {
+              setMicError('Tarayıcı otomatik sesi engelledi. Sesli oku tuşuna tekrar dokunun.');
+            } else if (errCode === 'synthesis-unavailable' || errCode === 'voice-unavailable') {
+              setMicError('Cihazınızda Türkçe konuşma sesi bulunamadı veya kapalı.');
+            }
             setIsLoadingSpeech(false);
             setSpeakingId(null);
             onFinished?.();
+          };
+
+          if (synth.paused) {
+            synth.resume();
           }
+          synth.speak(utterance);
+
+          // If the voice never actually fires onstart, retry once with default OS voice, then clear speaking state honestly
+          speechWatchdogRef.current = window.setTimeout(() => {
+            if (started || synth.speaking || speakSessionRef.current !== mySession) return;
+            if (!forceDefaultVoice && !retriedWithoutVoice) {
+              retriedWithoutVoice = true;
+              try {
+                synth.cancel();
+                synth.resume();
+              } catch {
+                // ignore
+              }
+              window.setTimeout(() => {
+                if (speakSessionRef.current === mySession) {
+                  speakChunk(chunkText, true);
+                }
+              }, 25);
+            } else {
+              // Browser did not emit audio (e.g. blocked autoplay or missing speech engine)
+              if (queueIfBlocked) {
+                pendingAutoplayRef.current = {
+                  text: rawTextForRetry ?? cleaned,
+                  messageId: activeId,
+                };
+              }
+              activeUtteranceRef.current = null;
+              setIsLoadingSpeech(false);
+              setSpeakingId(null);
+            }
+          }, 1200);
         };
-        utterance.onerror = () => {
-          if (speakSessionRef.current === mySession) {
+
+        const speakNextChunk = () => {
+          if (speakSessionRef.current !== mySession) return;
+          if (index >= chunks.length) {
+            clearWatchdog();
+            activeUtteranceRef.current = null;
             setIsLoadingSpeech(false);
             setSpeakingId(null);
             onFinished?.();
+            return;
           }
+          const next = chunks[index];
+          index += 1;
+          speakChunk(next, false);
         };
 
-        window.speechSynthesis.speak(utterance);
+        // Wait 25ms ONLY when we just called synth.cancel() to avoid Chromium's silent-drop bug
+        if (didJustCancel) {
+          speechWatchdogRef.current = window.setTimeout(() => {
+            if (speakSessionRef.current === mySession) {
+              speakNextChunk();
+            }
+          }, 25);
+        } else {
+          speakNextChunk();
+        }
       } catch {
         if (speakSessionRef.current === mySession) {
           setIsLoadingSpeech(false);
@@ -391,7 +584,7 @@ export function useSpeech({
       const cleaned = cleanTextForSpeech(rawText);
       if (!cleaned) return;
 
-      stopSpeaking();
+      const didCancel = stopSpeaking();
       const mySession = speakSessionRef.current;
       const activeId = messageId ?? 'active';
       const settings = voiceSettingsRef.current;
@@ -406,7 +599,7 @@ export function useSpeech({
 
       const finish = () => {
         if (shouldListenAfter && conversationModeRef.current) {
-          scheduleNextListen(320);
+          scheduleNextListen(120);
         }
       };
 
@@ -445,6 +638,7 @@ export function useSpeech({
               mySession,
               selectedRate,
               selectedStyle,
+              selectedVoice,
               finish,
             );
           }
@@ -472,6 +666,7 @@ export function useSpeech({
               mySession,
               selectedRate,
               selectedStyle,
+              selectedVoice,
               finish,
             );
           }
@@ -484,79 +679,19 @@ export function useSpeech({
         return;
       }
 
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        speakWithBrowserFallback(
-          cleaned,
-          activeId,
-          mySession,
-          selectedRate,
-          selectedStyle,
-          finish,
-        );
-        return;
-      }
-
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
-      setIsLoadingSpeech(true);
-
-      try {
-        const res = await fetch('/api/tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text: cleaned,
-            voice: selectedVoice,
-            style: selectedStyle,
-          }),
-          signal: controller.signal,
-        });
-
-        if (speakSessionRef.current !== mySession) return;
-
-        if (!res.ok) {
-          speakWithBrowserFallback(
-            cleaned,
-            activeId,
-            mySession,
-            selectedRate,
-            selectedStyle,
-            finish,
-          );
-          return;
-        }
-
-        const blob = await res.blob();
-        if (speakSessionRef.current !== mySession) return;
-
-        const objectUrl = URL.createObjectURL(blob);
-        if (audioCacheRef.current.size >= 50) {
-          const firstKey = audioCacheRef.current.keys().next().value;
-          if (firstKey !== undefined) {
-            const oldUrl = audioCacheRef.current.get(firstKey);
-            if (oldUrl) URL.revokeObjectURL(oldUrl);
-            audioCacheRef.current.delete(firstKey);
-          }
-        }
-        audioCacheRef.current.set(cacheKey, objectUrl);
-
-        await playAudioUrl(objectUrl);
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        if (speakSessionRef.current !== mySession) return;
-        speakWithBrowserFallback(
-          cleaned,
-          activeId,
-          mySession,
-          selectedRate,
-          selectedStyle,
-          finish,
-        );
-      } finally {
-        if (abortControllerRef.current === controller) {
-          abortControllerRef.current = null;
-        }
-      }
+      // Instant local playback — never wait on rate-limited remote TTS (/api/tts currently hits 429)
+      speakWithBrowserFallback(
+        cleaned,
+        activeId,
+        mySession,
+        selectedRate,
+        selectedStyle,
+        selectedVoice,
+        finish,
+        Boolean(options?.queueIfBlocked),
+        rawText,
+        didCancel,
+      );
     },
     [scheduleNextListen, speakWithBrowserFallback, stopSpeaking],
   );
@@ -569,6 +704,7 @@ export function useSpeech({
         stopSpeaking();
         return;
       }
+      setMicError(null);
       void speak(option.sample, previewId, {
         listenAfter: false,
         overrideVoice: voiceId,
@@ -600,48 +736,109 @@ export function useSpeech({
     });
   }, []);
 
-  // Unlock pending greeting speech on the very first user gesture if autoplay was blocked
+  // Unlock speechSynthesis & pending greeting speech on first non-button gesture (never hijack voice buttons)
   useEffect(() => {
     const unlock = () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+          trVoiceRef.current = pickTurkishVoice(window.speechSynthesis.getVoices());
+        } catch {
+          // ignore
+        }
+      }
       const pending = pendingAutoplayRef.current;
       if (pending && voiceEnabledRef.current) {
         pendingAutoplayRef.current = null;
         void speak(pending.text, pending.messageId, { queueIfBlocked: false });
       }
     };
-    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('click', unlock, { once: true });
     window.addEventListener('keydown', unlock, { once: true });
     return () => {
-      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('click', unlock);
       window.removeEventListener('keydown', unlock);
     };
   }, [speak]);
 
   const toggleVoice = useCallback(() => {
-    setVoiceEnabled((prev) => {
-      const next = !prev;
-      saveVoiceEnabled(next);
-      if (!next) {
-        setConversationMode(false);
-        stopSpeaking();
+    const next = !voiceEnabledRef.current;
+    voiceEnabledRef.current = next;
+    setVoiceEnabled(next);
+    saveVoiceEnabled(next);
+    if (!next) {
+      conversationModeRef.current = false;
+      setConversationMode(false);
+      stopSpeaking();
+    } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        if (window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+        }
+        trVoiceRef.current = pickTurkishVoice(window.speechSynthesis.getVoices());
+      } catch {
+        // ignore
       }
-      return next;
-    });
-  }, [stopSpeaking]);
-
-  const stopListening = useCallback(() => {
-    clearAutoListenTimer();
-    clearSilenceFinalizeTimer();
-    try {
-      recognitionRef.current?.stop();
-    } catch {
-      setIsListening(false);
+      void speak('Ses açıldı.', 'voice_toggle_confirm', { listenAfter: false });
     }
-  }, [clearAutoListenTimer, clearSilenceFinalizeTimer]);
+  }, [speak, stopSpeaking]);
+
+  const stopListening = useCallback(
+    (opts?: { submitCaptured?: boolean; exitConversation?: boolean }) => {
+      listenSessionRef.current += 1;
+      clearAutoListenTimer();
+      clearSilenceFinalizeTimer();
+
+      if (opts?.exitConversation) {
+        conversationModeRef.current = false;
+        setConversationMode(false);
+      }
+
+      const rawCaptured = opts?.submitCaptured
+        ? (finalTranscriptRef.current || latestCombinedTranscriptRef.current).trim()
+        : '';
+      const alreadySubmitted = didSubmitFinalRef.current;
+      finalTranscriptRef.current = '';
+      latestCombinedTranscriptRef.current = '';
+      didSubmitFinalRef.current = true;
+
+      const active = recognitionRef.current;
+      recognitionRef.current = null;
+      if (active) {
+        try {
+          active.onstart = null;
+          active.onresult = null;
+          active.onerror = null;
+          active.onend = null;
+          active.abort();
+        } catch {
+          try {
+            active.stop();
+          } catch {
+            // ignore stop errors
+          }
+        }
+      }
+
+      isListeningRef.current = false;
+      setIsListening(false);
+      setInterimTranscript('');
+
+      if (rawCaptured && !alreadySubmitted) {
+        const isKidsMode = enhancedKidsRef.current && !isAgentModeRef.current;
+        const processed = isKidsMode ? normalizeChildTranscript(rawCaptured) : rawCaptured;
+        finalCallbackRef.current(processed);
+      }
+    },
+    [clearAutoListenTimer, clearSilenceFinalizeTimer],
+  );
 
   const startListening = useCallback(() => {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
+      conversationModeRef.current = false;
       setConversationMode(false);
       setMicError('Bu tarayıcı sesli girişi desteklemiyor. Chrome veya Safari deneyebilirsin.');
       return;
@@ -657,13 +854,21 @@ export function useSpeech({
     setInterimTranscript('');
 
     if (recognitionRef.current) {
+      const old = recognitionRef.current;
+      recognitionRef.current = null;
       try {
-        recognitionRef.current.abort();
+        old.onstart = null;
+        old.onresult = null;
+        old.onerror = null;
+        old.onend = null;
+        old.abort();
       } catch {
         // ignore abort errors
       }
     }
 
+    const myListenSession = listenSessionRef.current + 1;
+    listenSessionRef.current = myListenSession;
     const isKidsMode = enhancedKidsRef.current && !isAgentModeRef.current;
 
     try {
@@ -675,10 +880,13 @@ export function useSpeech({
       recognition.maxAlternatives = isKidsMode ? 3 : 1;
 
       recognition.onstart = () => {
+        if (listenSessionRef.current !== myListenSession) return;
+        isListeningRef.current = true;
         setIsListening(true);
       };
 
       recognition.onresult = (event) => {
+        if (listenSessionRef.current !== myListenSession) return;
         let interim = '';
         let finalText = '';
         for (let i = 0; i < event.results.length; i += 1) {
@@ -702,6 +910,7 @@ export function useSpeech({
         if (isKidsMode && combined) {
           clearSilenceFinalizeTimer();
           silenceFinalizeTimerRef.current = window.setTimeout(() => {
+            if (listenSessionRef.current !== myListenSession) return;
             try {
               recognition.stop();
             } catch {
@@ -712,10 +921,14 @@ export function useSpeech({
       };
 
       recognition.onerror = (event) => {
+        if (listenSessionRef.current !== myListenSession) return;
         clearSilenceFinalizeTimer();
+        recognitionRef.current = null;
+        isListeningRef.current = false;
         setIsListening(false);
         setInterimTranscript('');
         if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          conversationModeRef.current = false;
           setConversationMode(false);
           setMicError('Mikrofon izni kapalı. Tarayıcı ayarlarından mikrofona izin ver.');
         } else if (event.error === 'no-speech') {
@@ -729,19 +942,25 @@ export function useSpeech({
             );
           }
         } else if (event.error === 'audio-capture') {
+          conversationModeRef.current = false;
           setConversationMode(false);
           setMicError('Mikrofon bulunamadı veya başka bir uygulama kullanıyor.');
         } else if (event.error === 'network') {
+          conversationModeRef.current = false;
           setConversationMode(false);
           setMicError('Ses tanıma için internet bağlantısı gerekiyor.');
         } else if (event.error !== 'aborted') {
+          conversationModeRef.current = false;
           setConversationMode(false);
           setMicError('Mikrofon başlatılamadı, tekrar dene.');
         }
       };
 
       recognition.onend = () => {
+        if (listenSessionRef.current !== myListenSession) return;
         clearSilenceFinalizeTimer();
+        recognitionRef.current = null;
+        isListeningRef.current = false;
         setIsListening(false);
         const rawCaptured = (
           finalTranscriptRef.current || latestCombinedTranscriptRef.current
@@ -757,10 +976,16 @@ export function useSpeech({
       };
 
       recognitionRef.current = recognition;
+      // Reflect active mic state immediately so rapid second tap closes it reliably
+      isListeningRef.current = true;
+      setIsListening(true);
       recognition.start();
     } catch {
       clearSilenceFinalizeTimer();
+      recognitionRef.current = null;
+      isListeningRef.current = false;
       setIsListening(false);
+      conversationModeRef.current = false;
       setConversationMode(false);
       setMicError('Mikrofon başlatılamadı, tekrar dene.');
     }
@@ -771,19 +996,18 @@ export function useSpeech({
   }, [startListening]);
 
   const toggleListening = useCallback(() => {
-    if (isListening) {
-      stopListening();
+    if (isListeningRef.current || recognitionRef.current !== null) {
+      stopListening({ submitCaptured: true, exitConversation: true });
     } else {
       startListening();
     }
-  }, [isListening, startListening, stopListening]);
+  }, [startListening, stopListening]);
 
   const toggleConversationMode = useCallback(() => {
-    if (conversationModeRef.current) {
+    if (conversationModeRef.current || isListeningRef.current || recognitionRef.current !== null) {
+      conversationModeRef.current = false;
       setConversationMode(false);
-      clearAutoListenTimer();
-      clearSilenceFinalizeTimer();
-      stopListening();
+      stopListening({ submitCaptured: false, exitConversation: true });
       stopSpeaking();
       return;
     }
@@ -807,7 +1031,7 @@ export function useSpeech({
     void speak(intro, 'conv_intro', {
       listenAfter: true,
     });
-  }, [clearAutoListenTimer, clearSilenceFinalizeTimer, micSupported, speak, stopListening, stopSpeaking]);
+  }, [micSupported, speak, stopListening, stopSpeaking]);
 
   const clearMicError = useCallback(() => setMicError(null), []);
 

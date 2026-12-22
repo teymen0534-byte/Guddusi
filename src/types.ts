@@ -40,10 +40,13 @@ export type SpeechStyle = VoiceStyle | 'fisilti' | 'kalin';
 
 export type VoiceCategory = 'all' | 'warm' | 'calm' | 'lively';
 
+export type VoiceEngine = 'instant' | 'studio';
+
 export interface VoiceSettings {
   voice: VoiceName;
   style: VoiceStyle;
   rate: number;
+  engine?: VoiceEngine;
 }
 
 export interface VoiceOption {
@@ -163,11 +166,13 @@ export interface ReplySource {
   url: string;
 }
 
-export type AppMode = 'normal' | 'agent';
+export type AppMode = 'normal' | 'agent' | 'debate' | 'task';
 
 export type PersonaId = 'guddusi' | 'cilek' | 'aslan';
 
 export type GameId = 'emoji' | 'resfebe' | 'riddle' | 'chain' | 'hangman' | 'math' | 'story';
+
+export type ArcadeGameId = 'puzzle' | 'race' | 'memory' | 'coloring';
 
 export type MediaKind = 'image' | 'video' | 'music';
 
@@ -183,6 +188,14 @@ export interface MediaAttachment {
   mimeType: string;
   prompt: string;
   filename: string;
+}
+
+export interface LinkAction {
+  kind: 'video' | 'link';
+  label: string;
+  url: string;
+  embedUrl?: string;
+  subtitle?: string;
 }
 
 export interface ChatMessage {
@@ -203,12 +216,14 @@ export interface ChatMessage {
     | 'agent'
     | 'game'
     | 'media'
-    | 'security';
+    | 'security'
+    | 'link';
   source?: ReplySource;
   gameTag?: GameId;
   rebusTiles?: string[];
   emojiClue?: string;
   media?: MediaAttachment;
+  linkAction?: LinkAction;
 }
 
 export interface ChatSession {

@@ -116,14 +116,8 @@ export function SettingsModal({
   );
   const [confirmClearNotes, setConfirmClearNotes] = useState(false);
   const [confirmClearChats, setConfirmClearChats] = useState(false);
-  const [loadingVoiceId, setLoadingVoiceId] = useState<VoiceName | null>(null);
+  const [loadingVoiceId] = useState<VoiceName | null>(null);
   const [voiceCategory, setVoiceCategory] = useState<VoiceCategory>('all');
-
-  useEffect(() => {
-    if (!isLoadingSpeech) {
-      setLoadingVoiceId(null);
-    }
-  }, [isLoadingSpeech]);
 
   useEffect(() => {
     if (pinRecord?.recoveryEmail) {
@@ -335,6 +329,42 @@ export function SettingsModal({
               </button>
             </div>
 
+            {/* Voice speed engine */}
+            <div className="space-y-1.5">
+              <div className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                Ses motoru hızı
+              </div>
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+                <button
+                  type="button"
+                  onClick={() => onUpdateVoiceSettings({ engine: 'instant' })}
+                  className={`min-h-[34px] rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    (voiceSettings.engine ?? 'instant') === 'instant'
+                      ? 'bg-white text-indigo-700 shadow-xs dark:bg-[#1C202B] dark:text-indigo-300'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Hızlı Ses (Anında)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateVoiceSettings({ engine: 'studio' })}
+                  className={`min-h-[34px] rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    voiceSettings.engine === 'studio'
+                      ? 'bg-white text-indigo-700 shadow-xs dark:bg-[#1C202B] dark:text-indigo-300'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Stüdyo Ses (Doğal)
+                </button>
+              </div>
+              {voiceSettings.engine === 'studio' && (
+                <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                  Ücretsiz stüdyo ses günlük kotası dolduğu için şu an cihazınızın anında Türkçe sesi kullanılıyor.
+                </p>
+              )}
+            </div>
+
             {/* Voice selection */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -414,10 +444,7 @@ export function SettingsModal({
 
                       <button
                         type="button"
-                        onClick={() => {
-                          if (!isPreviewPlaying) setLoadingVoiceId(option.id);
-                          onPreviewVoice(option.id);
-                        }}
+                        onClick={() => onPreviewVoice(option.id)}
                         aria-label={`${option.name} sesini dinle`}
                         className="flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
                       >
@@ -481,12 +508,36 @@ export function SettingsModal({
                 id="speech-rate"
                 type="range"
                 min={0.85}
-                max={1.25}
+                max={1.85}
                 step={0.05}
                 value={voiceSettings.rate}
                 onChange={(e) => onUpdateVoiceSettings({ rate: Number(e.target.value) })}
                 className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-slate-200 accent-indigo-700 dark:bg-slate-700 dark:accent-indigo-400"
               />
+              <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                {[
+                  { label: 'Normal', value: 1.0 },
+                  { label: 'Hızlı', value: 1.28 },
+                  { label: 'Çok Hızlı', value: 1.55 },
+                  { label: 'Süper', value: 1.8 },
+                ].map((preset) => {
+                  const active = Math.abs(voiceSettings.rate - preset.value) < 0.04;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => onUpdateVoiceSettings({ rate: preset.value })}
+                      className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </section>
 

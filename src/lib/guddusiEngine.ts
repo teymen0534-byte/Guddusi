@@ -444,6 +444,14 @@ export function tryLocalUtilityReply(raw: string): ReplyResult | null {
   const time = getWorldTime(clean);
   if (time) return time;
 
+  // Instant 0ms reply for short greetings, farewells, thanks, and simple compliments
+  if (clean.length <= 36) {
+    const farewell = handleFarewell(clean);
+    if (farewell) return farewell;
+    const chat = handleChat(clean);
+    if (chat) return chat;
+  }
+
   return null;
 }
 
