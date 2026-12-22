@@ -164,7 +164,14 @@ function getVoicePitchOffset(voice: VoiceName): number {
 }
 
 interface UseSpeechOptions {
-  onFinalTranscript: (transcript: string) => void;
+  onFinalTranscript: (
+    transcript: string,
+    meta?: { isConversation: boolean; draftId?: number },
+  ) => void;
+  onLiveTranscript?: (
+    transcript: string,
+    meta: { sessionId: number; isFinal: boolean; isConversation: boolean },
+  ) => void;
   isAgentMode?: boolean;
   enhancedKidsListening?: boolean;
   personaName?: string;
@@ -185,6 +192,7 @@ function setAudioPreservesPitch(audio: HTMLAudioElement, value: boolean): void {
 
 export function useSpeech({
   onFinalTranscript,
+  onLiveTranscript,
   isAgentMode = false,
   enhancedKidsListening = false,
   personaName = 'Guddusi',
@@ -204,6 +212,7 @@ export function useSpeech({
   const abortControllerRef = useRef<AbortController | null>(null);
   const audioCacheRef = useRef<Map<string, string>>(new Map());
   const finalCallbackRef = useRef(onFinalTranscript);
+  const liveCallbackRef = useRef(onLiveTranscript);
   const finalTranscriptRef = useRef('');
   const latestCombinedTranscriptRef = useRef('');
   const didSubmitFinalRef = useRef(false);
@@ -217,6 +226,8 @@ export function useSpeech({
   const startListeningRef = useRef<() => void>(() => {});
   const autoListenTimerRef = useRef<number | null>(null);
   const silenceFinalizeTimerRef = useRef<number | null>(null);
+  const flushingRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const flushTimerRef = useRef<number | null>(null);
   const speakSessionRef = useRef(0);
   const listenSessionRef = useRef(0);
   const isListeningRef = useRef(false);
@@ -230,6 +241,10 @@ export function useSpeech({
   useEffect(() => {
     finalCallbackRef.current = onFinalTranscript;
   }, [onFinalTranscript]);
+
+  useEffect(() => {
+    liveCallbackRef.current = onLiveTranscript;
+  }, [onLiveTranscript]);
 
   useEffect(() => {
     conversationModeRef.current = conversationMode;
@@ -282,6 +297,26 @@ export function useSpeech({
     if (silenceFinalizeTimerRef.current !== null) {
       window.clearTimeout(silenceFinalizeTimerRef.current);
       silenceFinalizeTimerRef.current = null;
+    }
+  }, []);
+
+  const clearFlushingRecognition = useCallback((abort = true) => {
+    if (flushTimerRef.current !== null) {
+      window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    const flushing = flushingRecognitionRef.current;
+    flushingRecognitionRef.current = null;
+    if (flushing) {
+      try {
+        flushing.onstart = null;
+        flushing.onresult = null;
+        flushing.onerror = null;
+        flushing.onend = null;
+        if (abort) flushing.abort();
+      } catch {
+        // ignore cleanup errors
+      }
     }
   }, []);
 
@@ -787,6 +822,7 @@ export function useSpeech({
 
   const stopListening = useCallback(
     (opts?: { submitCaptured?: boolean; exitConversation?: boolean }) => {
+      const draftId = listenSessionRef.current;
       listenSessionRef.current += 1;
       clearAutoListenTimer();
       clearSilenceFinalizeTimer();
@@ -797,27 +833,110 @@ export function useSpeech({
       }
 
       const rawCaptured = opts?.submitCaptured
-        ? (finalTranscriptRef.current || latestCombinedTranscriptRef.current).trim()
+        ? (latestCombinedTranscriptRef.current || finalTranscriptRef.current).trim()
         : '';
       const alreadySubmitted = didSubmitFinalRef.current;
       finalTranscriptRef.current = '';
       latestCombinedTranscriptRef.current = '';
       didSubmitFinalRef.current = true;
 
+      const isKidsMode = enhancedKidsRef.current && !isAgentModeRef.current;
+      let lastEmitted = '';
+
+      if (rawCaptured && !alreadySubmitted) {
+        lastEmitted = rawCaptured;
+        const processed = isKidsMode ? normalizeChildTranscript(rawCaptured) : rawCaptured;
+        liveCallbackRef.current?.(processed, {
+          sessionId: draftId,
+          isFinal: true,
+          isConversation: false,
+        });
+        // Stopping manually via toggle button always routes captured text to the editable input box
+        finalCallbackRef.current(processed, { isConversation: false, draftId });
+      }
+
       const active = recognitionRef.current;
       recognitionRef.current = null;
       if (active) {
-        try {
+        if (opts?.submitCaptured && !alreadySubmitted) {
+          clearFlushingRecognition(true);
+          flushingRecognitionRef.current = active;
+          let flushCaptured = rawCaptured;
+          let finalized = false;
+
+          const finishFlush = () => {
+            if (finalized) return;
+            finalized = true;
+            if (flushingRecognitionRef.current === active) {
+              clearFlushingRecognition(false);
+            }
+            const finalClean = flushCaptured.trim();
+            if (finalClean && finalClean !== lastEmitted) {
+              lastEmitted = finalClean;
+              const processed = isKidsMode ? normalizeChildTranscript(finalClean) : finalClean;
+              liveCallbackRef.current?.(processed, {
+                sessionId: draftId,
+                isFinal: true,
+                isConversation: false,
+              });
+              finalCallbackRef.current(processed, { isConversation: false, draftId });
+            }
+          };
+
           active.onstart = null;
-          active.onresult = null;
-          active.onerror = null;
-          active.onend = null;
-          active.abort();
-        } catch {
+          active.onresult = (event) => {
+            let interim = '';
+            let finalText = '';
+            for (let i = 0; i < event.results.length; i += 1) {
+              const result = event.results[i];
+              const text = pickBestAlternative(result, isKidsMode);
+              if (result.isFinal) {
+                finalText += (finalText ? ' ' : '') + text.trim();
+              } else {
+                interim += (interim ? ' ' : '') + text.trim();
+              }
+            }
+            const combined = `${finalText} ${interim}`.replace(/\s+/g, ' ').trim();
+            if (combined) {
+              flushCaptured = combined;
+            }
+          };
+          active.onerror = () => {
+            finishFlush();
+          };
+          active.onend = () => {
+            finishFlush();
+          };
+
+          flushTimerRef.current = window.setTimeout(() => {
+            if (flushingRecognitionRef.current === active) {
+              try {
+                active.abort();
+              } catch {
+                // ignore abort errors
+              }
+            }
+            finishFlush();
+          }, 1500);
+
           try {
             active.stop();
           } catch {
-            // ignore stop errors
+            finishFlush();
+          }
+        } else {
+          try {
+            active.onstart = null;
+            active.onresult = null;
+            active.onerror = null;
+            active.onend = null;
+            active.abort();
+          } catch {
+            try {
+              active.stop();
+            } catch {
+              // ignore stop errors
+            }
           }
         }
       }
@@ -825,14 +944,8 @@ export function useSpeech({
       isListeningRef.current = false;
       setIsListening(false);
       setInterimTranscript('');
-
-      if (rawCaptured && !alreadySubmitted) {
-        const isKidsMode = enhancedKidsRef.current && !isAgentModeRef.current;
-        const processed = isKidsMode ? normalizeChildTranscript(rawCaptured) : rawCaptured;
-        finalCallbackRef.current(processed);
-      }
     },
-    [clearAutoListenTimer, clearSilenceFinalizeTimer],
+    [clearAutoListenTimer, clearFlushingRecognition, clearSilenceFinalizeTimer],
   );
 
   const startListening = useCallback(() => {
@@ -846,6 +959,7 @@ export function useSpeech({
 
     clearAutoListenTimer();
     clearSilenceFinalizeTimer();
+    clearFlushingRecognition(true);
     setMicError(null);
     stopSpeaking();
     finalTranscriptRef.current = '';
@@ -904,6 +1018,12 @@ export function useSpeech({
         }
         if (combined) {
           latestCombinedTranscriptRef.current = combined;
+          const processedLive = isKidsMode ? normalizeChildTranscript(combined) : combined;
+          liveCallbackRef.current?.(processedLive, {
+            sessionId: myListenSession,
+            isFinal: false,
+            isConversation: conversationModeRef.current,
+          });
         }
         setInterimTranscript(combined || (finalText || interim).trim());
 
@@ -963,7 +1083,7 @@ export function useSpeech({
         isListeningRef.current = false;
         setIsListening(false);
         const rawCaptured = (
-          finalTranscriptRef.current || latestCombinedTranscriptRef.current
+          latestCombinedTranscriptRef.current || finalTranscriptRef.current
         ).trim();
         finalTranscriptRef.current = '';
         latestCombinedTranscriptRef.current = '';
@@ -971,7 +1091,15 @@ export function useSpeech({
         if (rawCaptured && !didSubmitFinalRef.current) {
           didSubmitFinalRef.current = true;
           const processed = isKidsMode ? normalizeChildTranscript(rawCaptured) : rawCaptured;
-          finalCallbackRef.current(processed);
+          liveCallbackRef.current?.(processed, {
+            sessionId: myListenSession,
+            isFinal: true,
+            isConversation: conversationModeRef.current,
+          });
+          finalCallbackRef.current(processed, {
+            isConversation: conversationModeRef.current,
+            draftId: myListenSession,
+          });
         }
       };
 
@@ -989,7 +1117,13 @@ export function useSpeech({
       setConversationMode(false);
       setMicError('Mikrofon başlatılamadı, tekrar dene.');
     }
-  }, [clearAutoListenTimer, clearSilenceFinalizeTimer, scheduleNextListen, stopSpeaking]);
+  }, [
+    clearAutoListenTimer,
+    clearFlushingRecognition,
+    clearSilenceFinalizeTimer,
+    scheduleNextListen,
+    stopSpeaking,
+  ]);
 
   useEffect(() => {
     startListeningRef.current = startListening;
@@ -1007,7 +1141,7 @@ export function useSpeech({
     if (conversationModeRef.current || isListeningRef.current || recognitionRef.current !== null) {
       conversationModeRef.current = false;
       setConversationMode(false);
-      stopListening({ submitCaptured: false, exitConversation: true });
+      stopListening({ submitCaptured: true, exitConversation: true });
       stopSpeaking();
       return;
     }
@@ -1053,6 +1187,7 @@ export function useSpeech({
     speak,
     stopSpeaking,
     toggleListening,
+    startListening,
     stopListening,
     toggleConversationMode,
     clearMicError,

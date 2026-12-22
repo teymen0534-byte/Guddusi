@@ -4,6 +4,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  Mic,
   Moon,
   Play,
   Square,
@@ -65,6 +66,9 @@ interface SettingsModalProps {
   gmailBusy: boolean;
   gmailNotice: string | null;
   onConnectGmail: () => void;
+  wakeWordEnabled?: boolean;
+  wakeWordSupported?: boolean;
+  onToggleWakeWord?: () => void;
 }
 
 function sanitizeDigits(val: string): string {
@@ -97,6 +101,9 @@ export function SettingsModal({
   gmailBusy,
   gmailNotice,
   onConnectGmail,
+  wakeWordEnabled = false,
+  wakeWordSupported = true,
+  onToggleWakeWord,
 }: SettingsModalProps) {
   const [pinSection, setPinSection] = useState<
     'idle' | 'mandatory-email' | 'enter-new' | 'disable'
@@ -328,6 +335,35 @@ export function SettingsModal({
                 <span>{voiceEnabled ? 'Açık' : 'Kapalı'}</span>
               </button>
             </div>
+
+            {/* Hey Guddusi wake word */}
+            {onToggleWakeWord && (
+              <div className="flex items-start justify-between gap-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/50">
+                <div className="min-w-0">
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    &ldquo;Hey Guddusi&rdquo; Sesli Uyandırma
+                  </h4>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    {wakeWordSupported
+                      ? 'Uygulama açıkken "Hey Guddusi" dediğinde mikrofon otomatik açılır ve ekran kapanmasın diye açık tutulur. Tarayıcı güvenlik kuralları gereği ekran tamamen kapalıyken mikrofon çalışmaz.'
+                      : 'Bu tarayıcı sesli uyandırmayı desteklemiyor.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!wakeWordSupported}
+                  onClick={onToggleWakeWord}
+                  className={`flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${
+                    wakeWordEnabled
+                      ? 'border-emerald-700/15 bg-emerald-700 text-white hover:bg-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-600 dark:hover:bg-emerald-500'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Mic className="h-3.5 w-3.5" />
+                  <span>{wakeWordEnabled ? 'Açık' : 'Kapalı'}</span>
+                </button>
+              </div>
+            )}
 
             {/* Voice speed engine */}
             <div className="space-y-1.5">

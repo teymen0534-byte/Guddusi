@@ -224,6 +224,7 @@ export interface ChatMessage {
   emojiClue?: string;
   media?: MediaAttachment;
   linkAction?: LinkAction;
+  links?: LinkAction[];
 }
 
 export interface ChatSession {

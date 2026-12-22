@@ -30,6 +30,7 @@ import { TaskModeWorkspace } from './components/TaskModeWorkspace';
 import { ToolsModal } from './components/ToolsModal';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useSpeech } from './hooks/useSpeech';
+import { useWakeWord } from './hooks/useWakeWord';
 import { ambientMusic } from './lib/ambientMusic';
 import { retroMusic } from './lib/retroMusic';
 import {
@@ -127,6 +128,7 @@ import type {
   ChatMessage,
   ChatSession,
   GameId,
+  LinkAction,
   MediaKind,
   PersonaId,
   PinRecord,
@@ -235,12 +237,100 @@ export default function App() {
   const personaConfig = PERSONA_CONFIGS[activePersona];
   const isKidsGamesOnlyMode = !isAgentMode && !isDebateMode && !isTaskMode && personaConfig.isKids;
 
+  const [composerText, setComposerText] = useState('');
+  const [inputFocusTrigger, setInputFocusTrigger] = useState(0);
+  const composerTextRef = useRef('');
+  const dictationSessionRef = useRef<{ sessionId: number; base: string; userEdited: boolean } | null>(
+    null,
+  );
+
+  const handleComposerChange = useCallback((nextValue: string) => {
+    composerTextRef.current = nextValue;
+    if (dictationSessionRef.current) {
+      dictationSessionRef.current.userEdited = true;
+    }
+    setComposerText(nextValue);
+  }, []);
+
+  const applyDictationText = useCallback(
+    (text: string, meta: { sessionId: number; isFinal: boolean; isConversation: boolean }) => {
+      if (meta.isConversation) return;
+      const clean = text.trim();
+      if (!clean) return;
+
+      const current = dictationSessionRef.current;
+      let base: string;
+      if (current && current.sessionId === meta.sessionId) {
+        if (current.userEdited) return;
+        base = current.base;
+      } else {
+        base = composerTextRef.current.trimEnd();
+        dictationSessionRef.current = {
+          sessionId: meta.sessionId,
+          base,
+          userEdited: false,
+        };
+      }
+
+      const next = base ? `${base} ${clean}` : clean;
+      composerTextRef.current = next;
+      setComposerText(next);
+      if (meta.isFinal) {
+        setInputFocusTrigger((n) => n + 1);
+      }
+    },
+    [],
+  );
+
   const speech = useSpeech({
     isAgentMode,
     enhancedKidsListening: false,
     personaName: isDebateMode ? 'Guddusi' : personaConfig.name,
-    onFinalTranscript: (transcript) => {
-      sendMessageRef.current(transcript);
+    onLiveTranscript: applyDictationText,
+    onFinalTranscript: (transcript, meta) => {
+      if (meta?.isConversation) {
+        sendMessageRef.current(transcript);
+      } else {
+        const clean = transcript.trim();
+        if (clean) {
+          applyDictationText(clean, {
+            sessionId: typeof meta?.draftId === 'number' ? meta.draftId : Date.now(),
+            isFinal: true,
+            isConversation: false,
+          });
+        }
+      }
+    },
+  });
+
+  const wakeWord = useWakeWord({
+    paused:
+      speech.isListening ||
+      speech.isSpeaking ||
+      speech.isLoadingSpeech ||
+      speech.conversationMode ||
+      isKidsGamesOnlyMode ||
+      isTaskMode ||
+      pinPromptOpen,
+    onWake: (trailingCommand) => {
+      const cmd = trailingCommand.trim();
+      if (cmd) {
+        const next = composerTextRef.current.trimEnd()
+          ? `${composerTextRef.current.trimEnd()} ${cmd}`
+          : cmd;
+        composerTextRef.current = next;
+        dictationSessionRef.current = null;
+        setComposerText(next);
+        setInputFocusTrigger((n) => n + 1);
+        return;
+      }
+      if (speech.voiceEnabled) {
+        void speech.speak('Buyur abi, dinliyorum!', `wake_${Date.now()}`, {
+          listenAfter: true,
+        });
+      } else {
+        speech.startListening();
+      }
     },
   });
 
@@ -1245,11 +1335,12 @@ export default function App() {
           return;
         }
 
-        // Link & Video opener (instant 0ms!)
+        // Link & Video opener (instant site link + real Google Search grounded links!)
         const linkRequest = detectLinkOrVideoRequest(clean);
         if (linkRequest) {
+          const msgId = createId('m');
           const botMsg: ChatMessage = {
-            id: createId('m'),
+            id: msgId,
             sender: 'bot',
             text:
               targetMode === 'debate'
@@ -1258,6 +1349,7 @@ export default function App() {
             timestamp: Date.now(),
             kind: 'link',
             linkAction: linkRequest.action,
+            links: [linkRequest.action],
           };
           updateList((prev) =>
             prev.map((session) => {
@@ -1275,6 +1367,64 @@ export default function App() {
               overrideStyle:
                 targetMode === 'debate' ? 'kalin' : targetMode === 'agent' ? 'fisilti' : undefined,
             });
+          }
+
+          if (linkRequest.liveSearchQuery && (typeof navigator === 'undefined' || navigator.onLine)) {
+            const controller = new AbortController();
+            const timer = window.setTimeout(() => controller.abort(), 8000);
+            void fetch('/api/search-links', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                query: linkRequest.liveSearchQuery,
+                preferredDomain: linkRequest.preferredDomain,
+              }),
+              signal: controller.signal,
+            })
+              .then(async (res) => {
+                if (!res.ok) return;
+                const data = (await res.json()) as {
+                  reply?: string;
+                  links?: LinkAction[];
+                };
+                const realLinks = Array.isArray(data.links) ? data.links : [];
+                if (realLinks.length === 0) return;
+                // Keep real grounded links first, append direct site-search backup at the end
+                const combined: LinkAction[] = [...realLinks];
+                if (!combined.some((l) => l.url === linkRequest.action.url)) {
+                  combined.push(linkRequest.action);
+                }
+                const updatedText =
+                  targetMode === 'debate'
+                    ? `Al sana bulduğum gerçek bağlantılar, açıp bakarsın artık!`
+                    : data.reply ||
+                      `${linkRequest.siteLabel ?? 'Google'} üzerinden bulduğum gerçek bağlantıları aşağıya ekledim!`;
+                updateList((prev) =>
+                  prev.map((session) => {
+                    if (session.id !== targetSessionId) return session;
+                    return {
+                      ...session,
+                      updatedAt: Date.now(),
+                      messages: session.messages.map((m) =>
+                        m.id === msgId
+                          ? {
+                              ...m,
+                              text: updatedText,
+                              linkAction: combined[0],
+                              links: combined.slice(0, 6),
+                            }
+                          : m,
+                      ),
+                    };
+                  }),
+                );
+              })
+              .catch(() => {
+                // Keep instant site search link card if live grounding times out or is offline
+              })
+              .finally(() => {
+                window.clearTimeout(timer);
+              });
           }
           return;
         }
@@ -1722,6 +1872,9 @@ export default function App() {
         gmailBusy={gmailBusy}
         gmailNotice={gmailNotice}
         onConnectGmail={() => void handleConnectGmail()}
+        wakeWordEnabled={wakeWord.enabled}
+        wakeWordSupported={wakeWord.supported}
+        onToggleWakeWord={wakeWord.toggle}
       />
 
       <SecurityModal
@@ -2300,8 +2453,19 @@ export default function App() {
         )}
 
         <ChatComposer
+          value={composerText}
+          onChange={(nextValue) => {
+            if (!nextValue) {
+              dictationSessionRef.current = null;
+            }
+            handleComposerChange(nextValue);
+          }}
+          inputFocusTrigger={inputFocusTrigger}
           onSend={(text) => {
             speech.stopSpeaking();
+            dictationSessionRef.current = null;
+            composerTextRef.current = '';
+            setComposerText('');
             handleSendMessage(text);
           }}
           disabled={isReplying}
@@ -2328,6 +2492,11 @@ export default function App() {
           onToggleConversationMode={speech.toggleConversationMode}
           onStopSpeaking={speech.stopSpeaking}
           onClearMicError={speech.clearMicError}
+          wakeWordEnabled={wakeWord.enabled}
+          wakeWordActive={wakeWord.isActive}
+          wakeWordError={wakeWord.error}
+          onToggleWakeWord={wakeWord.toggle}
+          onClearWakeWordError={wakeWord.clearError}
         />
         </>
         )}

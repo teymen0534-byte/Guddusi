@@ -336,60 +336,66 @@ export function MessageItem({
           </div>
         )}
 
-        {message.linkAction && (
+        {(message.links?.length || message.linkAction) && (
           <div className="mt-3 space-y-2.5">
-            {message.linkAction.embedUrl && (
-              <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-black dark:border-slate-800">
-                <iframe
-                  src={message.linkAction.embedUrl}
-                  title={message.linkAction.label}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  allowFullScreen
-                  className="aspect-video w-full border-0"
-                />
-              </div>
-            )}
-            <a
-              href={message.linkAction.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
-                message.linkAction.kind === 'video'
-                  ? isAgentMode
-                    ? 'border-rose-500/40 bg-rose-950/35 text-rose-100 hover:bg-rose-950/55'
-                    : 'border-rose-200 bg-rose-50/90 text-rose-950 hover:bg-rose-100 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-100 dark:hover:bg-rose-950/60'
-                  : isAgentMode
-                    ? 'border-indigo-500/40 bg-indigo-950/35 text-indigo-100 hover:bg-indigo-950/55'
-                    : 'border-indigo-200 bg-indigo-50/90 text-indigo-950 hover:bg-indigo-100 dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-100 dark:hover:bg-indigo-950/60'
-              }`}
-            >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                    message.linkAction.kind === 'video'
-                      ? 'bg-rose-600 text-white'
-                      : 'bg-indigo-600 text-white'
-                  }`}
-                >
-                  {message.linkAction.kind === 'video' ? (
-                    <Play className="h-4 w-4 fill-current" />
-                  ) : (
-                    <Globe className="h-4 w-4" />
+            {(message.links?.length ? message.links : message.linkAction ? [message.linkAction] : []).map(
+              (item, idx) => (
+                <div key={`${item.url}-${idx}`} className="space-y-2">
+                  {item.embedUrl && idx === 0 && (
+                    <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-black dark:border-slate-800">
+                      <iframe
+                        src={item.embedUrl}
+                        title={item.label}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        allowFullScreen
+                        className="aspect-video w-full border-0"
+                      />
+                    </div>
                   )}
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-[13px] font-semibold">
-                    {message.linkAction.label}
-                  </span>
-                  {message.linkAction.subtitle && (
-                    <span className="block truncate text-[11px] opacity-75">
-                      {message.linkAction.subtitle}
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                      item.kind === 'video'
+                        ? isAgentMode
+                          ? 'border-rose-500/40 bg-rose-950/35 text-rose-100 hover:bg-rose-950/55'
+                          : 'border-rose-200 bg-rose-50/90 text-rose-950 hover:bg-rose-100 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-100 dark:hover:bg-rose-950/60'
+                        : isAgentMode
+                          ? 'border-indigo-500/40 bg-indigo-950/35 text-indigo-100 hover:bg-indigo-950/55'
+                          : 'border-indigo-200 bg-indigo-50/90 text-indigo-950 hover:bg-indigo-100 dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-100 dark:hover:bg-indigo-950/60'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                          item.kind === 'video'
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-indigo-600 text-white'
+                        }`}
+                      >
+                        {item.kind === 'video' ? (
+                          <Play className="h-4 w-4 fill-current" />
+                        ) : (
+                          <Globe className="h-4 w-4" />
+                        )}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[13px] font-semibold">
+                          {item.label}
+                        </span>
+                        {item.subtitle && (
+                          <span className="block truncate text-[11px] opacity-75">
+                            {item.subtitle}
+                          </span>
+                        )}
+                      </span>
                     </span>
-                  )}
-                </span>
-              </span>
-              <ExternalLink className="h-4 w-4 shrink-0 opacity-75" />
-            </a>
+                    <ExternalLink className="h-4 w-4 shrink-0 opacity-75" />
+                  </a>
+                </div>
+              ),
+            )}
           </div>
         )}
 

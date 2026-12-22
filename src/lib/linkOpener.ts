@@ -3,63 +3,181 @@ import type { LinkAction } from '../types';
 export interface DetectedLinkRequest {
   replyText: string;
   action: LinkAction;
+  /** When present, App.tsx also queries Google Search grounding (/api/search-links) for real exact links. */
+  liveSearchQuery?: string;
+  preferredDomain?: string;
+  siteLabel?: string;
 }
 
-const KNOWN_SITES: ReadonlyArray<{
+interface SiteDef {
   aliases: readonly string[];
   label: string;
   url: string;
+  domain: string;
   kind?: 'video' | 'link';
   subtitle: string;
-}> = [
-  {
-    aliases: ['youtube', 'yutup', 'you tube'],
-    label: 'YouTube',
-    url: 'https://www.youtube.com',
-    kind: 'video',
-    subtitle: 'Video izle ve keşfet',
-  },
+  searchUrl?: (query: string) => string;
+}
+
+const KNOWN_SITES: ReadonlyArray<SiteDef> = [
   {
     aliases: ['youtube music', 'yt music'],
     label: 'YouTube Music',
     url: 'https://music.youtube.com',
+    domain: 'music.youtube.com',
     kind: 'video',
     subtitle: 'Müzik dinle',
+    searchUrl: (q) => `https://music.youtube.com/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['youtube', 'yutup', 'you tube'],
+    label: 'YouTube',
+    url: 'https://www.youtube.com',
+    domain: 'youtube.com',
+    kind: 'video',
+    subtitle: 'Video izle ve keşfet',
+    searchUrl: (q) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['trendyol'],
+    label: 'Trendyol',
+    url: 'https://www.trendyol.com',
+    domain: 'trendyol.com',
+    subtitle: 'Alışveriş ve ürünler',
+    searchUrl: (q) => `https://www.trendyol.com/sr?q=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['hepsiburada', 'hepsi burada'],
+    label: 'Hepsiburada',
+    url: 'https://www.hepsiburada.com',
+    domain: 'hepsiburada.com',
+    subtitle: 'Alışveriş ve ürünler',
+    searchUrl: (q) => `https://www.hepsiburada.com/ara?q=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['amazon', 'amazon tr'],
+    label: 'Amazon Türkiye',
+    url: 'https://www.amazon.com.tr',
+    domain: 'amazon.com.tr',
+    subtitle: 'Alışveriş ve ürünler',
+    searchUrl: (q) => `https://www.amazon.com.tr/s?k=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['n11'],
+    label: 'n11',
+    url: 'https://www.n11.com',
+    domain: 'n11.com',
+    subtitle: 'Alışveriş',
+    searchUrl: (q) => `https://www.n11.com/arama?q=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['sahibinden'],
+    label: 'Sahibinden',
+    url: 'https://www.sahibinden.com',
+    domain: 'sahibinden.com',
+    subtitle: 'İlanlar ve ikinci el',
+    searchUrl: (q) =>
+      `https://www.sahibinden.com/kelime-ile-arama?query_text=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['çiçeksepeti', 'ciceksepeti', 'çiçek sepeti'],
+    label: 'Çiçeksepeti',
+    url: 'https://www.ciceksepeti.com',
+    domain: 'ciceksepeti.com',
+    subtitle: 'Hediye ve çiçek',
+    searchUrl: (q) => `https://www.ciceksepeti.com/arama?query=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['akakçe', 'akakce'],
+    label: 'Akakçe',
+    url: 'https://www.akakce.com',
+    domain: 'akakce.com',
+    subtitle: 'Fiyat karşılaştırma',
+    searchUrl: (q) => `https://www.akakce.com/arama/?q=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['cimri'],
+    label: 'Cimri',
+    url: 'https://www.cimri.com',
+    domain: 'cimri.com',
+    subtitle: 'Fiyat karşılaştırma',
+    searchUrl: (q) => `https://www.cimri.com/arama?q=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['google haritalar', 'google maps', 'haritalar', 'maps'],
+    label: 'Google Haritalar',
+    url: 'https://maps.google.com',
+    domain: 'google.com/maps',
+    subtitle: 'Konum ve yol tarifi',
+    searchUrl: (q) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['google çeviri', 'translate'],
+    label: 'Google Çeviri',
+    url: 'https://translate.google.com',
+    domain: 'translate.google.com',
+    subtitle: 'Anında çeviri',
   },
   {
     aliases: ['google', 'gugıl'],
     label: 'Google',
     url: 'https://www.google.com',
+    domain: 'google.com',
     subtitle: 'Webde arama yap',
+    searchUrl: (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}`,
   },
   {
     aliases: ['wikipedia', 'vikipedi', 'vikipedya'],
     label: 'Wikipedia TR',
     url: 'https://tr.wikipedia.org',
+    domain: 'tr.wikipedia.org',
     subtitle: 'Türkçe ansiklopedi',
+    searchUrl: (q) =>
+      `https://tr.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['spotify'],
+    label: 'Spotify',
+    url: 'https://open.spotify.com',
+    domain: 'open.spotify.com',
+    subtitle: 'Müzik ve podcast',
+    searchUrl: (q) => `https://open.spotify.com/search/${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['github'],
+    label: 'GitHub',
+    url: 'https://github.com',
+    domain: 'github.com',
+    subtitle: 'Kod depoları',
+    searchUrl: (q) => `https://github.com/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    aliases: ['reddit'],
+    label: 'Reddit',
+    url: 'https://www.reddit.com',
+    domain: 'reddit.com',
+    subtitle: 'Tartışmalar ve topluluklar',
+    searchUrl: (q) => `https://www.reddit.com/search/?q=${encodeURIComponent(q)}`,
   },
   {
     aliases: ['instagram', 'insta'],
     label: 'Instagram',
     url: 'https://www.instagram.com',
+    domain: 'instagram.com',
     subtitle: 'Fotoğraf ve Reels',
   },
   {
     aliases: ['twitter', 'x.com'],
     label: 'X (Twitter)',
     url: 'https://x.com',
+    domain: 'x.com',
     subtitle: 'Gündem ve paylaşımlar',
-  },
-  {
-    aliases: ['spotify'],
-    label: 'Spotify',
-    url: 'https://open.spotify.com',
-    subtitle: 'Müzik ve podcast',
   },
   {
     aliases: ['netflix'],
     label: 'Netflix',
     url: 'https://www.netflix.com',
+    domain: 'netflix.com',
     kind: 'video',
     subtitle: 'Film ve diziler',
   },
@@ -67,6 +185,7 @@ const KNOWN_SITES: ReadonlyArray<{
     aliases: ['twitch'],
     label: 'Twitch',
     url: 'https://www.twitch.tv',
+    domain: 'twitch.tv',
     kind: 'video',
     subtitle: 'Canlı yayınlar',
   },
@@ -74,72 +193,55 @@ const KNOWN_SITES: ReadonlyArray<{
     aliases: ['kick'],
     label: 'Kick',
     url: 'https://kick.com',
+    domain: 'kick.com',
     kind: 'video',
     subtitle: 'Canlı yayınlar',
-  },
-  {
-    aliases: ['haritalar', 'harita', 'google maps', 'maps'],
-    label: 'Google Haritalar',
-    url: 'https://maps.google.com',
-    subtitle: 'Konum ve yol tarifi',
-  },
-  {
-    aliases: ['çeviri', 'google çeviri', 'translate'],
-    label: 'Google Çeviri',
-    url: 'https://translate.google.com',
-    subtitle: 'Anında çeviri',
   },
   {
     aliases: ['e-devlet', 'edevlet', 'turkiye.gov.tr'],
     label: 'e-Devlet Kapısı',
     url: 'https://www.turkiye.gov.tr',
+    domain: 'turkiye.gov.tr',
     subtitle: 'Resmi işlemler',
   },
   {
     aliases: ['trt haber', 'haber', 'haberler'],
     label: 'TRT Haber',
     url: 'https://www.trthaber.com',
+    domain: 'trthaber.com',
     subtitle: 'Güncel haberler',
-  },
-  {
-    aliases: ['github'],
-    label: 'GitHub',
-    url: 'https://github.com',
-    subtitle: 'Kod depoları',
   },
   {
     aliases: ['gmail', 'eposta', 'e-posta', 'mail'],
     label: 'Gmail',
     url: 'https://mail.google.com',
+    domain: 'mail.google.com',
     subtitle: 'E-posta kutusu',
   },
   {
     aliases: ['whatsapp', 'watsap'],
     label: 'WhatsApp Web',
     url: 'https://web.whatsapp.com',
+    domain: 'web.whatsapp.com',
     subtitle: 'Mesajlaşma',
-  },
-  {
-    aliases: ['trendyol'],
-    label: 'Trendyol',
-    url: 'https://www.trendyol.com',
-    subtitle: 'Alışveriş',
-  },
-  {
-    aliases: ['hepsiburada'],
-    label: 'Hepsiburada',
-    url: 'https://www.hepsiburada.com',
-    subtitle: 'Alışveriş',
   },
   {
     aliases: ['yemeksepeti', 'yemek sepeti'],
     label: 'Yemeksepeti',
     url: 'https://www.yemeksepeti.com',
+    domain: 'yemeksepeti.com',
     subtitle: 'Yemek siparişi',
+  },
+  {
+    aliases: ['getir'],
+    label: 'Getir',
+    url: 'https://getir.com',
+    domain: 'getir.com',
+    subtitle: 'Market ve yemek siparişi',
   },
 ];
 
-function extractYouTubeId(urlStr: string): string | null {
+export function extractYouTubeId(urlStr: string): string | null {
   try {
     const parsed = new URL(urlStr);
     const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
@@ -174,6 +276,50 @@ function normalizeUrl(candidate: string): string | null {
     return null;
   }
 }
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function cleanQueryText(raw: string): string {
+  return raw
+    .replace(
+      /(?:^|\s)(bana|lütfen|bi|bir|abi|kardeşim|acaba|hemen|şu|bu|için|ile|hakkında|sitesinden|sayfasından|üzerinden|linkini|linki|bağlantısını|bağlantısı|adresini|adresi|url(?:'sini|sini)?|videosunu|videosu|videolarını|videoları|klibini|klibi|şarkısını|şarkısı|ürününü|ürünü|fiyatını|fiyatı|sayfasını|sayfası|sitesini|siteyi|at|atsana|ver|versene|gönder|göndersene|yolla|paylaş|getir|bul|ara|arat|aç|ac|izlet|izle|göster|goster|oynat|çal|cal)(?=$|\s|[!?,.;:])/giu,
+      ' ',
+    )
+    .replace(/^['’"“”\s]+|['’"“”\s!?.:,;]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function stripSiteMentions(text: string, site: SiteDef): string {
+  let out = text;
+  for (const alias of site.aliases) {
+    const re = new RegExp(
+      `(?:^|\\s)${escapeRegex(alias)}(?:['’]?(?:dan|den|tan|ten|da|de|ta|te|daki|deki|taki|teki|ı|i|u|ü|yı|yi|yu|yü|nın|nin|nun|nün|ın|in|un|ün|a|e|ya|ye))?(?=$|\\s|[!?,.;:])`,
+      'giu',
+    );
+    out = out.replace(re, ' ');
+  }
+  return cleanQueryText(out);
+}
+
+function findMentionedSite(lower: string): SiteDef | null {
+  for (const site of KNOWN_SITES) {
+    const matched = site.aliases.some((alias) => {
+      const re = new RegExp(
+        `(?:^|[^\\p{L}\\p{N}])${escapeRegex(alias)}(?:['’]?(?:dan|den|tan|ten|da|de|ta|te|daki|deki|taki|teki|ı|i|u|ü|yı|yi|yu|yü|nın|nin|nun|nün|ın|in|un|ün|a|e|ya|ye))?(?=$|[^\\p{L}\\p{N}])`,
+        'iu',
+      );
+      return re.test(lower);
+    });
+    if (matched) return site;
+  }
+  return null;
+}
+
+const LINK_INTENT_RE =
+  /(?:link|bağlantı|url|adres|sitesi|sayfası|aç\b|ac\b|at\b|atsana|gönder|yolla|paylaş|izlet|izle\b|oynat|ara\b|arat|bul\b|göster|getir\b)/iu;
 
 export function detectLinkOrVideoRequest(raw: string): DetectedLinkRequest | null {
   const clean = raw.trim();
@@ -223,87 +369,106 @@ export function detectLinkOrVideoRequest(raw: string): DetectedLinkRequest | nul
     }
   }
 
-  // 2. Explicit video / clip / YouTube search request
-  const isVideoVerb =
-    /\b(aç|ac|izlet|izle|göster|goster|bul|oynat|çal|cal|getir|ara)\b/.test(lower);
-  const videoQueryMatch = clean.match(
-    /(?:youtube(?:'da|da|dan|'dan|'ta|ta)?\s+)(.+?)(?:\s+(?:videosunu|videosu|videolarını|videoları|klibini|klibi|şarkısını|şarkısı|aç|ac|ara|izlet|izle|göster|oynat|çal|bul))?$/i,
+  const hasLinkIntent = LINK_INTENT_RE.test(lower);
+  const mentionedSite = findMentionedSite(lower);
+
+  // 2. Site-specific search / link request (YouTube, Trendyol, Hepsiburada, Google, Amazon, n11, etc.)
+  if (mentionedSite && hasLinkIntent) {
+    const query = stripSiteMentions(clean, mentionedSite);
+    if (query.length >= 2) {
+      const fallbackUrl = mentionedSite.searchUrl
+        ? mentionedSite.searchUrl(query)
+        : `https://www.google.com/search?q=${encodeURIComponent(`site:${mentionedSite.domain} ${query}`)}`;
+      return {
+        replyText: `${mentionedSite.label} üzerinde "${query}" bağlantıları aranıyor... Aşağıdaki butondan da hemen açabilirsin.`,
+        action: {
+          kind: mentionedSite.kind ?? 'link',
+          label:
+            mentionedSite.kind === 'video'
+              ? `${mentionedSite.label}'da İzle: ${query}`
+              : `${mentionedSite.label}'da Ara: ${query}`,
+          url: fallbackUrl,
+          subtitle: `${mentionedSite.label} arama sonuçları`,
+        },
+        liveSearchQuery: `${query} site:${mentionedSite.domain}`,
+        preferredDomain: mentionedSite.domain,
+        siteLabel: mentionedSite.label,
+      };
+    }
+
+    // Just opening the site homepage (e.g. "Trendyol'u aç", "Hepsiburada'yı aç", "YouTube aç")
+    return {
+      replyText: `${mentionedSite.label} bağlantısını hemen hazırladım abi! Aşağıdaki butona dokunup açabilirsin.`,
+      action: {
+        kind: mentionedSite.kind ?? 'link',
+        label: `${mentionedSite.label} Aç`,
+        url: mentionedSite.url,
+        subtitle: mentionedSite.subtitle,
+      },
+    };
+  }
+
+  // 3. Generic video / clip request without naming YouTube ("... videosunu at", "... klibini aç")
+  const genericVideoMatch = clean.match(
+    /^(.+?)\s+(?:videosunu|videosu|videolarını|videoları|klibini|klibi|belgeselini|belgeseli|fragmanını|fragmanı)(?:\s+(?:linkini|linki|bağlantısını))?(?:\s+(?:aç|ac|at|atsana|ver|gönder|izlet|izle|göster|oynat|bul|getir))?[!?.]*$/iu,
   );
-  if (videoQueryMatch && videoQueryMatch[1]) {
-    const query = videoQueryMatch[1]
-      .replace(/\b(aç|ac|ara|izlet|izle|göster|oynat|çal|bul|bana|lütfen|abi)\b/gi, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+  if (genericVideoMatch && genericVideoMatch[1]) {
+    const query = cleanQueryText(genericVideoMatch[1]);
     if (query.length >= 2) {
       const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
       return {
-        replyText: `YouTube'da "${query}" videolarını hazırladım abi! Aşağıdaki butondan hemen açıp izleyebilirsin.`,
+        replyText: `YouTube'da "${query}" videosu aranıyor... Aşağıdaki bağlantıdan hemen izleyebilirsin.`,
         action: {
           kind: 'video',
           label: `YouTube'da İzle: ${query}`,
           url: searchUrl,
           subtitle: 'YouTube video araması',
         },
+        liveSearchQuery: `${query} site:youtube.com`,
+        preferredDomain: 'youtube.com',
+        siteLabel: 'YouTube',
       };
     }
   }
 
-  const genericVideoMatch = clean.match(
-    /^(.+?)\s+(?:videosunu|videosu|videolarını|videoları|klibini|klibi|belgeselini|belgeseli|fragmanını|fragmanı)\s*(?:aç|ac|izlet|izle|göster|oynat|bul|getir)?[!?.]*$/i,
+  // 4. Generic link / site / search request ("bana ... linkini at", "... bağlantısını gönder", "... sitesini aç")
+  const genericLinkMatch = clean.match(
+    /(?:bana\s+)?(.+?)\s+(?:linkini|linki|bağlantısını|bağlantısı|adresini|sitesini|siteyi|sayfasını)(?:\s+(?:aç|ac|at|atsana|ver|versene|gönder|göndersene|yolla|paylaş|göster|bul|getir))?[!?.]*$/iu,
   );
-  if (genericVideoMatch && genericVideoMatch[1]) {
-    const query = genericVideoMatch[1]
-      .replace(/\b(bana|lütfen|bir|bi|abi|kardeşim)\b/gi, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (query.length >= 2) {
-      const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
-      return {
-        replyText: `"${query}" videosu için YouTube bağlantısını açtım abi! Tek tıkla izleyebilirsin.`,
-        action: {
-          kind: 'video',
-          label: `Video Aç: ${query}`,
-          url: searchUrl,
-          subtitle: 'YouTube',
-        },
-      };
-    }
-  }
-
-  // 3. Explicit known site open command ("youtube aç", "google'ı aç", "instagramı aç", etc.)
-  if (isVideoVerb || /\b(sitesi|site|sayfası|link|bağlantı|uygulama)\b/.test(lower)) {
-    for (const site of KNOWN_SITES) {
-      const matched = site.aliases.some((alias) => lower.includes(alias));
-      if (matched) {
-        return {
-          replyText: `${site.label} bağlantısını hemen hazırladım abi! Aşağıdaki butona dokunup açabilirsin.`,
-          action: {
-            kind: site.kind ?? 'link',
-            label: `${site.label} Aç`,
-            url: site.url,
-            subtitle: site.subtitle,
-          },
-        };
-      }
-    }
-  }
-
-  // 4. Generic "<konu> sitesini aç" / "<konu> bağlantısını aç" -> safe Google search link
-  const siteSearchMatch = clean.match(
-    /^(.+?)\s+(?:sitesini|siteyi|sayfasını|bağlantısını|linkini)\s*(?:aç|ac|göster|bul|getir)[!?.]*$/i,
-  );
-  if (siteSearchMatch && siteSearchMatch[1]) {
-    const q = siteSearchMatch[1].trim();
+  if (genericLinkMatch && genericLinkMatch[1]) {
+    const q = cleanQueryText(genericLinkMatch[1]);
     if (q.length >= 2) {
       const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
       return {
-        replyText: `"${q}" için bağlantıyı hazırladım abi! Aşağıdan hemen açabilirsin.`,
+        replyText: `Google'da "${q}" için gerçek bağlantılar aranıyor...`,
         action: {
           kind: 'link',
-          label: `${q} — Ara ve Aç`,
+          label: `${q} — Google'da Ara ve Aç`,
           url,
           subtitle: 'Google Arama',
         },
+        liveSearchQuery: q,
+        siteLabel: 'Google',
+      };
+    }
+  }
+
+  // 5. Generic "<konu> ara/arat"
+  const genericSearchMatch = clean.match(/^(.+?)\s+(?:ara|arat)[!?.]*$/iu);
+  if (genericSearchMatch && genericSearchMatch[1]) {
+    const q = cleanQueryText(genericSearchMatch[1]);
+    if (q.length >= 2) {
+      const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+      return {
+        replyText: `Google'da "${q}" bağlantıları aranıyor...`,
+        action: {
+          kind: 'link',
+          label: `${q} — Google'da Aç`,
+          url,
+          subtitle: 'Google Arama',
+        },
+        liveSearchQuery: q,
+        siteLabel: 'Google',
       };
     }
   }

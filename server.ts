@@ -735,6 +735,130 @@ Kurallar:
     }
   });
 
+  app.post('/api/search-links', async (req, res) => {
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({ error: 'GEMINI_API_KEY yapılandırılmamış.' });
+      return;
+    }
+
+    const rawQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+    const query = rawQuery.slice(0, 220);
+    if (!query) {
+      res.status(400).json({ error: 'Arama sorgusu boş olamaz.' });
+      return;
+    }
+
+    const preferredDomain =
+      typeof req.body?.preferredDomain === 'string'
+        ? req.body.preferredDomain.trim().toLowerCase().slice(0, 80)
+        : '';
+
+    const extractYtId = (urlStr: string): string | null => {
+      try {
+        const u = new URL(urlStr);
+        const h = u.hostname.replace(/^www\./, '').toLowerCase();
+        if (h === 'youtu.be') {
+          const id = u.pathname.slice(1).split('/')[0];
+          return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+        }
+        if (h === 'youtube.com' || h === 'm.youtube.com' || h === 'music.youtube.com') {
+          const v = u.searchParams.get('v');
+          if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+          const parts = u.pathname.split('/').filter(Boolean);
+          if ((parts[0] === 'shorts' || parts[0] === 'embed' || parts[0] === 'live') && parts[1]) {
+            return /^[a-zA-Z0-9_-]{11}$/.test(parts[1]) ? parts[1] : null;
+          }
+        }
+      } catch {
+        return null;
+      }
+      return null;
+    };
+
+    try {
+      const prompt = preferredDomain
+        ? `Kullanıcı "${query}" için doğrudan ${preferredDomain} üzerindeki en uygun gerçek bağlantıları istiyor. Google Araması ile bul ve tek kısa Türkçe cümleyle özetle.`
+        : `Kullanıcı "${query}" için en uygun gerçek web bağlantılarını istiyor. Google Araması ile bul ve tek kısa Türkçe cümleyle özetle.`;
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: prompt,
+        tools: [{ type: 'google_search' }],
+        store: false,
+      });
+
+      const found: Array<{
+        kind: 'video' | 'link';
+        label: string;
+        url: string;
+        embedUrl?: string;
+        subtitle: string;
+        score: number;
+      }> = [];
+      const seen = new Set<string>();
+
+      const pushLink = (urlRaw: string, titleRaw?: string) => {
+        try {
+          const parsed = new URL(urlRaw);
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+          const normalized = parsed.toString();
+          if (seen.has(normalized)) return;
+          seen.add(normalized);
+          const hostname = parsed.hostname.replace(/^www\./, '').toLowerCase();
+          const ytId = extractYtId(normalized);
+          const isVideo =
+            Boolean(ytId) || /youtube|youtu\.be|vimeo|dailymotion|tiktok|twitch|kick/.test(hostname);
+          const domainBoost =
+            preferredDomain && (hostname === preferredDomain || hostname.endsWith(`.${preferredDomain}`))
+              ? 10
+              : 0;
+          const cleanTitle = (titleRaw ?? '').trim().slice(0, 90) || hostname;
+          found.push({
+            kind: isVideo ? 'video' : 'link',
+            label: cleanTitle,
+            url: normalized,
+            embedUrl: ytId ? `https://www.youtube.com/embed/${ytId}` : undefined,
+            subtitle: hostname,
+            score: domainBoost + (ytId ? 3 : 0),
+          });
+        } catch {
+          // ignore malformed URL
+        }
+      };
+
+      for (const step of interaction.steps ?? []) {
+        if (step.type === 'model_output') {
+          for (const block of step.content ?? []) {
+            if (block.type === 'text') {
+              for (const ann of block.annotations ?? []) {
+                if (ann.type === 'url_citation' && ann.url) {
+                  pushLink(ann.url, ann.title);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      found.sort((a, b) => b.score - a.score);
+      const links = found.slice(0, 5).map(({ score: _score, ...rest }) => rest);
+      const summary = interaction.output_text?.trim() || '';
+
+      res.json({
+        reply: summary,
+        links,
+      });
+    } catch (error) {
+      const status =
+        typeof (error as { status?: unknown })?.status === 'number'
+          ? (error as { status: number }).status
+          : 500;
+      res
+        .status(status >= 400 && status < 600 ? status : 500)
+        .json({ error: 'Bağlantı araması şu an yapılamadı.' });
+    }
+  });
+
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');

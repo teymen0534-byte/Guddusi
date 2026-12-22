@@ -320,6 +320,23 @@ export function loadSessions(): ChatSession[] {
                             : undefined,
                       }
                     : undefined,
+                links: Array.isArray(m.links)
+                  ? m.links
+                      .filter(
+                        (item): item is Record<string, unknown> =>
+                          Boolean(item && typeof item === 'object') &&
+                          typeof (item as Record<string, unknown>).url === 'string' &&
+                          typeof (item as Record<string, unknown>).label === 'string',
+                      )
+                      .slice(0, 6)
+                      .map((item) => ({
+                        kind: item.kind === 'video' ? ('video' as const) : ('link' as const),
+                        label: item.label as string,
+                        url: item.url as string,
+                        embedUrl: typeof item.embedUrl === 'string' ? item.embedUrl : undefined,
+                        subtitle: typeof item.subtitle === 'string' ? item.subtitle : undefined,
+                      }))
+                  : undefined,
               }));
 
             const createdAt = typeof item.createdAt === 'number' ? item.createdAt : Date.now();
